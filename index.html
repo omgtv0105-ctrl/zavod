@@ -668,15 +668,15 @@
                 "floor-2": { path: "assets/textures/floor-2.png", width: 164, height: 84, baseline: 0.5, optional: true },
                 "floor-3": { path: "assets/textures/floor-3.png", width: 164, height: 84, baseline: 0.5, optional: true },
                 wall: { path: "assets/textures/wall.png", width: 128, height: 128 },
-                machine: { path: "assets/machines/machine.png", width: 192, height: 200, baseline: 0.98 },
+                machine: { path: "assets/machines/machine.png", width: 240, height: 160, baseline: 0.98 },
                 press: { path: "assets/machines/press.png", width: 233, height: 239, baseline: 0.72 },
                 robot: { path: "assets/machines/robot.png", width: 274, height: 266, baseline: 0.71 },
-                conveyor: { path: "assets/machines/conveyor.png", width: 151, height: 123, baseline: 0.63 },
-                storage: { path: "assets/warehouse/storage.png", width: 233, height: 225, baseline: 0.98 },
+                conveyor: { path: "assets/machines/conveyor.png", width: 260, height: 146, baseline: 0.98 },
+                storage: { path: "assets/warehouse/warehouse.png", width: 270, height: 180, baseline: 0.98 },
                 palletLoad: { path: "assets/warehouse/pallet-load.png", width: 110, height: 90, baseline: 0.99 },
                 crate: { path: "assets/warehouse/crate.png", width: 34, height: 32, baseline: 0.84, optional: true },
-                office: { path: "assets/buildings/office.png", width: 233, height: 205, baseline: 0.68 },
-                locker: { path: "assets/buildings/locker.png", width: 192, height: 180, baseline: 0.69 },
+                office: { path: "assets/buildings/office.png", width: 250, height: 167, baseline: 0.98 },
+                locker: { path: "assets/buildings/locker.png", width: 220, height: 147, baseline: 0.98 },
                 window: { path: "assets/buildings/window.png", width: 122, height: 94 },
                 door: { path: "assets/buildings/door.png", width: 134, height: 160 },
                 gate: { path: "assets/buildings/gate.png", width: 176, height: 130 },
@@ -2242,37 +2242,7 @@
                 }
 
                 syncStoragePalletSprites() {
-                    const activeIds = new Set();
-                    const hasArt = this.textures.exists("palletLoad");
-                    for (const facility of state.facilities) {
-                        if (facility.type !== "storage") continue;
-                        activeIds.add(facility.id);
-                        let sprite = this.storagePalletSprites.get(facility.id);
-                        if (!sprite) {
-                            sprite = this.add.image(0, 0, hasArt ? "palletLoad" : "__WHITE")
-                                .setOrigin(0.5, hasArt ? SPRITE_ASSETS.palletLoad.baseline : 0.9);
-                            this.storagePalletSprites.set(facility.id, sprite);
-                        }
-                        const texture = hasArt ? "palletLoad" : "__WHITE";
-                        if (sprite.texture.key !== texture) sprite.setTexture(texture);
-                        const dimensions = facilityDimensions(facility);
-                        const center = this.point(
-                            facility.col + dimensions.width / 2,
-                            facility.row + dimensions.height / 2
-                        );
-                        const [width, height] = hasArt ? this.artSize("palletLoad") : [24, 24];
-                        const [, rackHeight] = this.artSize("storage");
-                        sprite.setPosition(center.x, center.y - rackHeight * 0.24);
-                        sprite.setDisplaySize(width, height);
-                        sprite.setAngle(((facility.rotation || 0) % 4) * 90);
-                        sprite.setTint(hasArt ? 0xffffff : 0xa2aaa0);
-                        sprite.setAlpha(hasArt ? 1 : 0.5);
-                        sprite.setDepth(10 + (
-                            facility.row + facility.col + dimensions.width + dimensions.height
-                        ) * 0.1 + 0.01);
-                    }
                     for (const [id, sprite] of this.storagePalletSprites) {
-                        if (activeIds.has(id)) continue;
                         sprite.destroy();
                         this.storagePalletSprites.delete(id);
                     }
