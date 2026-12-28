@@ -927,6 +927,16 @@
                     : { width: definition.width, height: definition.height };
             }
 
+            function getBuildBounds() {
+                const expansion = Math.max(0, Number(state.expansions) || 0);
+                return {
+                    left: 2,
+                    top: 2,
+                    right: Math.min(state.columns - 2, 16 + expansion * 2),
+                    bottom: Math.min(state.rows - 2, 12 + expansion * 2)
+                };
+            }
+
             function isCellTaken(row, col, ignoreId = null) {
                 return state.facilities.some(facility => {
                     if (facility.id === ignoreId) return false;
@@ -943,11 +953,11 @@
                     : { width: BUILDINGS[type].width, height: BUILDINGS[type].height };
                 const { width, height } = dimensions;
                 if (col < 0 || row < 0 || col + width > state.columns || row + height > state.rows) return false;
-                const floorMargin = 2;
+                const bounds = getBuildBounds();
                 for (let r = row; r < row + height; r++) {
                     for (let c = col; c < col + width; c++) {
-                        if (r < floorMargin || c < floorMargin ||
-                            r >= state.rows - floorMargin || c >= state.columns - floorMargin) return false;
+                        if (c < bounds.left || c >= bounds.right ||
+                            r < bounds.top || r >= bounds.bottom) return false;
                         if (isCellTaken(r, c, ignoreId)) return false;
                     }
                 }
@@ -1502,6 +1512,10 @@
                 state.columns = Math.min(26, state.columns + 2);
                 state.rows = Math.min(22, state.rows + 2);
                 state.expansions++;
+                if (simScene) {
+                    simScene.resizeWorld();
+                    simScene.requestDraw();
+                }
                 notify(`Цех расширен до ${state.columns} × ${state.rows} клеток.`);
                 updateHud();
                 saveGame();
@@ -1989,6 +2003,63 @@
                     this.updateFactoryBackground();
                 }
 
+                drawBuildAreaFrame(graphics) {
+                    const bounds = getBuildBounds();
+                    const topLeft = this.point(bounds.left, bounds.top);
+                    const topRight = this.point(bounds.right, bounds.top);
+                    const bottomRight = this.point(bounds.right, bounds.bottom);
+                    const bottomLeft = this.point(bounds.left, bounds.bottom);
+
+                    for (let row = 0; row < state.rows; row++) {
+                        for (let col = 0; col < state.columns; col++) {
+                            const inBuildArea = col >= bounds.left && col < bounds.right &&
+                                row >= bounds.top && row < bounds.bottom;
+                            if (inBuildArea) continue;
+                            const locked = col >= bounds.right || row >= bounds.bottom ||
+                                (col >= 2 && col < state.columns - 2 && row >= 2 && row < state.rows - 2);
+                            const isBlocked = !locked;
+                            if (!locked && !isBlocked) continue;
+                            const points = [
+                                this.point(col, row),
+                                this.point(col + 1, row),
+                                this.point(col + 1, row + 1),
+                                this.point(col, row + 1)
+                            ];
+                            graphics.fillStyle(isBlocked ? 0x080c0f : 0x6f5a43, isBlocked ? 0.12 : 0.10);
+                            graphics.fillPoints(points, true);
+                        }
+                    }
+
+                    graphics.lineStyle(1, 0xf0d9a7, 0.62);
+                    graphics.strokePoints([topLeft, topRight, bottomRight, bottomLeft], true);
+                    graphics.lineStyle(1, 0x080c0f, 0.28);
+                    graphics.strokePoints([
+                        { x: topLeft.x + 2, y: topLeft.y + 2 },
+                        { x: topRight.x + 2, y: topRight.y + 2 },
+                        { x: bottomRight.x + 2, y: bottomRight.y + 2 },
+                        { x: bottomLeft.x + 2, y: bottomLeft.y + 2 }
+                    ], true);
+
+                    if (!placementType && !moveFacilityId) return;
+                    graphics.lineStyle(1, 0xf0d9a7, 0.32);
+                    for (let row = bounds.top; row <= bounds.bottom; row++) {
+                        graphics.lineBetween(
+                            this.point(bounds.left, row).x,
+                            this.point(bounds.left, row).y,
+                            this.point(bounds.right, row).x,
+                            this.point(bounds.right, row).y
+                        );
+                    }
+                    for (let col = bounds.left; col <= bounds.right; col++) {
+                        graphics.lineBetween(
+                            this.point(col, bounds.top).x,
+                            this.point(col, bounds.top).y,
+                            this.point(col, bounds.bottom).x,
+                            this.point(col, bounds.bottom).y
+                        );
+                    }
+                }
+
                 drawFloorMarkings(graphics, rows, columns) {
                     for (let col = 1; col < columns - 1; col++) {
                         if (col % 2) continue;
@@ -2423,6 +2494,8 @@
                 drawEntities() {
                     const graphics = this.entityGraphics;
                     graphics.clear();
+                    this.environmentGraphics.clear();
+                    this.drawBuildAreaFrame(this.environmentGraphics);
                     this.syncFacilitySprites();
                     this.syncStoragePalletSprites();
                     this.syncConveyorCargoSprites();
