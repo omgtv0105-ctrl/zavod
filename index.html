@@ -943,8 +943,11 @@
                     : { width: BUILDINGS[type].width, height: BUILDINGS[type].height };
                 const { width, height } = dimensions;
                 if (col < 0 || row < 0 || col + width > state.columns || row + height > state.rows) return false;
+                const floorMargin = 2;
                 for (let r = row; r < row + height; r++) {
                     for (let c = col; c < col + width; c++) {
+                        if (r < floorMargin || c < floorMargin ||
+                            r >= state.rows - floorMargin || c >= state.columns - floorMargin) return false;
                         if (isCellTaken(r, c, ignoreId)) return false;
                     }
                 }
@@ -1911,6 +1914,32 @@
                     };
                 }
 
+                updateFactoryBackground() {
+                    if (!this.factoryImage) return;
+                    const camera = this.cameras.main;
+                    const viewportWidth = this.width / camera.zoom;
+                    const viewportHeight = this.height / camera.zoom;
+                    const sourceWidth = SPRITE_ASSETS.factory.width;
+                    const sourceHeight = SPRITE_ASSETS.factory.height;
+                    const viewportRatio = viewportWidth / viewportHeight;
+                    const sourceRatio = sourceWidth / sourceHeight;
+                    let displayWidth;
+                    let displayHeight;
+                    if (viewportRatio > sourceRatio) {
+                        displayWidth = viewportWidth;
+                        displayHeight = viewportWidth / sourceRatio;
+                    } else {
+                        displayHeight = viewportHeight;
+                        displayWidth = viewportHeight * sourceRatio;
+                    }
+                    const centerX = camera.scrollX + viewportWidth / 2;
+                    const centerY = camera.scrollY + viewportHeight / 2;
+                    this.factoryImage
+                        .setPosition(centerX, centerY)
+                        .setDisplaySize(displayWidth, displayHeight)
+                        .setVisible(this.textures.exists("factory"));
+                }
+
                 screenToCell(screenX, screenY) {
                     const world = this.cameras.main.getWorldPoint(screenX, screenY);
                     const dx = world.x - this.originX;
@@ -1941,20 +1970,9 @@
                     for (const source of this.wallMaskSources) source.destroy();
                     this.wallMaskSources = [];
                     this.environmentGraphics.clear();
-                    const rows = state.rows;
-                    const columns = state.columns;
                     graphics.fillStyle(0x1d2528, 1);
                     graphics.fillRect(-1600, -1100, this.width + 3200, this.height + 2200);
-                    if (this.factoryImage) {
-                        const mapWidth = (columns + rows) * TILE_WIDTH / 2;
-                        const backgroundWidth = Math.max(mapWidth + 300, SPRITE_ASSETS.factory.width * 0.82);
-                        const backgroundHeight = backgroundWidth * SPRITE_ASSETS.factory.height / SPRITE_ASSETS.factory.width;
-                        const center = this.point(columns / 2, rows / 2);
-                        this.factoryImage
-                            .setPosition(center.x, center.y + 30)
-                            .setDisplaySize(backgroundWidth, backgroundHeight)
-                            .setVisible(this.textures.exists("factory"));
-                    }
+                    this.updateFactoryBackground();
                 }
 
                 drawFloorMarkings(graphics, rows, columns) {
@@ -2187,6 +2205,18 @@
                     return [sourceWidth * scale, sourceHeight * scale, asset.baseline];
                 }
 
+                facilityArtSize(type, dimensions) {
+                    const asset = SPRITE_ASSETS[type];
+                    if (!asset || !this.textures.exists(type)) return [38, 38, 0.9];
+                    const source = this.textures.get(type).getSourceImage();
+                    const sourceWidth = source.naturalWidth || source.width;
+                    const sourceHeight = source.naturalHeight || source.height;
+                    const footprintWidth = (dimensions.width + dimensions.height) * TILE_WIDTH * 0.55;
+                    const artWidth = Phaser.Math.Clamp(footprintWidth, 72, 320);
+                    const artHeight = artWidth * sourceHeight / sourceWidth;
+                    return [artWidth, artHeight, asset.baseline];
+                }
+
                 syncFacilitySprites() {
                     const activeIds = new Set();
                     for (const facility of state.facilities) {
@@ -2202,13 +2232,13 @@
                         }
                         if (sprite.texture.key !== texture) sprite.setTexture(texture);
                         const dimensions = facilityDimensions(facility);
-                        const center = this.point(
+                        const base = this.point(
                             facility.col + dimensions.width / 2,
-                            facility.row + dimensions.height / 2
+                            facility.row + dimensions.height
                         );
-                        const [artWidth, artHeight, baseline] = this.artSize(facility.type);
+                        const [artWidth, artHeight, baseline] = this.facilityArtSize(facility.type, dimensions);
                         sprite.setOrigin(0.5, baseline);
-                        sprite.setPosition(center.x, center.y);
+                        sprite.setPosition(base.x, base.y);
                         sprite.setDisplaySize(hasArt ? artWidth : 38, hasArt ? artHeight : 38);
                         sprite.setAngle(((facility.rotation || 0) % 4) * 90);
                         sprite.setTint(hasArt ? 0xffffff : 0x87938d);
@@ -2411,14 +2441,14 @@
                     const valid = hasRoom(type, row, col, movedFacility ? movedFacility.id : null);
                     const color = valid ? 0x9bdd89 : 0xe37461;
                     const dimensions = movedFacility ? facilityDimensions(movedFacility) : BUILDINGS[type];
-                    const center = this.point(col + dimensions.width / 2, row + dimensions.height / 2);
-                    const [width, height, baseline] = this.artSize(type);
+                    const base = this.point(col + dimensions.width / 2, row + dimensions.height);
+                    const [width, height, baseline] = this.facilityArtSize(type, dimensions);
                     const hasArt = this.textures.exists(type);
                     const previewTexture = hasArt ? type : "__WHITE";
                     if (this.previewSprite.texture.key !== previewTexture) this.previewSprite.setTexture(previewTexture);
                     if (hasArt) {
                         this.previewSprite.setOrigin(0.5, baseline);
-                        this.previewSprite.setPosition(center.x, center.y);
+                        this.previewSprite.setPosition(base.x, base.y);
                         this.previewSprite.setDisplaySize(width, height);
                         this.previewSprite.setAngle((movedFacility ? movedFacility.rotation : 0) * 90);
                         this.previewSprite.setTint(valid ? 0xc4e4cb : 0xe6a69a);
@@ -2426,7 +2456,7 @@
                         this.previewSprite.setVisible(true);
                     } else {
                         this.previewSprite.setOrigin(0.5, 0.9);
-                        this.previewSprite.setPosition(center.x, center.y);
+                        this.previewSprite.setPosition(base.x, base.y);
                         this.previewSprite.setDisplaySize(38, 38);
                         this.previewSprite.setAngle(0);
                         this.previewSprite.setTint(valid ? 0x9bdd89 : 0xe37461);
@@ -2438,6 +2468,8 @@
                         this.point(col + dimensions.width, row + dimensions.height),
                         this.point(col, row + dimensions.height)
                     ];
+                    this.entityGraphics.fillStyle(valid ? 0x9bdd89 : 0xe37461, 0.14);
+                    this.entityGraphics.fillPoints(corners, true);
                     graphicsOutline(this.entityGraphics, corners, color);
                 }
 
@@ -2602,6 +2634,7 @@
                     camera.scrollX = Phaser.Math.Linear(camera.scrollX, this.cameraTargetScrollX, follow);
                     camera.scrollY = Phaser.Math.Linear(camera.scrollY, this.cameraTargetScrollY, follow);
                     camera.setZoom(Phaser.Math.Linear(camera.zoom, this.cameraTargetZoom, follow));
+                    this.updateFactoryBackground();
                     this.visualEffects = this.visualEffects.filter(effect => {
                         effect.age += delta;
                         return effect.age < effect.duration;
