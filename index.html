@@ -1891,14 +1891,13 @@
                     const size = this.scale.gameSize;
                     this.width = size.width;
                     this.height = size.height;
-                    this.originX = this.width / 2 - (state.columns - state.rows) * TILE_WIDTH / 4;
-                    this.originY = 76;
+                    this.gridScale = 1;
                     const mapWidth = (state.columns + state.rows) * TILE_WIDTH / 2;
                     const mapHeight = (state.columns + state.rows) * TILE_HEIGHT / 2;
                     const usableHeight = Math.max(250, this.height - 155);
                     const fit = Math.min((this.width - 35) / (mapWidth + 90), usableHeight / (mapHeight + 145));
                     this.cameras.main.setZoom(Phaser.Math.Clamp(fit, 0.48, 1.12));
-                    this.cameras.main.centerOn(this.width / 2, this.originY + mapHeight / 2 - 18);
+                    this.cameras.main.centerOn(this.width / 2, this.height / 2);
                     this.cameraTargetScrollX = this.cameras.main.scrollX;
                     this.cameraTargetScrollY = this.cameras.main.scrollY;
                     this.cameraTargetZoom = this.cameras.main.zoom;
@@ -1908,9 +1907,12 @@
                 }
 
                 point(col, row) {
+                    const scale = this.gridScale || 1;
+                    const tileWidth = TILE_WIDTH * scale;
+                    const tileHeight = TILE_HEIGHT * scale;
                     return {
-                        x: this.originX + (col - row) * TILE_WIDTH / 2,
-                        y: this.originY + (col + row) * TILE_HEIGHT / 2
+                        x: this.originX + (col - row) * tileWidth / 2,
+                        y: this.originY + (col + row) * tileHeight / 2
                     };
                 }
 
@@ -1934,6 +1936,17 @@
                     }
                     const centerX = camera.scrollX + viewportWidth / 2;
                     const centerY = camera.scrollY + viewportHeight / 2;
+                    const left = centerX - displayWidth / 2;
+                    const top = centerY - displayHeight / 2;
+                    this.backgroundBounds = {
+                        left,
+                        top,
+                        width: displayWidth,
+                        height: displayHeight
+                    };
+                    this.gridScale = displayWidth / sourceWidth;
+                    this.originX = left + displayWidth * 0.5;
+                    this.originY = top + displayHeight * 0.235;
                     this.factoryImage
                         .setPosition(centerX, centerY)
                         .setDisplaySize(displayWidth, displayHeight)
@@ -1944,9 +1957,12 @@
                     const world = this.cameras.main.getWorldPoint(screenX, screenY);
                     const dx = world.x - this.originX;
                     const dy = world.y - this.originY;
+                    const scale = this.gridScale || 1;
+                    const tileWidth = TILE_WIDTH * scale;
+                    const tileHeight = TILE_HEIGHT * scale;
                     return {
-                        col: Math.floor(dx / TILE_WIDTH + dy / TILE_HEIGHT),
-                        row: Math.floor(dy / TILE_HEIGHT - dx / TILE_WIDTH)
+                        col: Math.floor(dx / tileWidth + dy / tileHeight),
+                        row: Math.floor(dy / tileHeight - dx / tileWidth)
                     };
                 }
 
@@ -1970,8 +1986,6 @@
                     for (const source of this.wallMaskSources) source.destroy();
                     this.wallMaskSources = [];
                     this.environmentGraphics.clear();
-                    graphics.fillStyle(0x1d2528, 1);
-                    graphics.fillRect(-1600, -1100, this.width + 3200, this.height + 2200);
                     this.updateFactoryBackground();
                 }
 
@@ -2211,7 +2225,8 @@
                     const source = this.textures.get(type).getSourceImage();
                     const sourceWidth = source.naturalWidth || source.width;
                     const sourceHeight = source.naturalHeight || source.height;
-                    const footprintWidth = (dimensions.width + dimensions.height) * TILE_WIDTH * 0.55;
+                    const scale = this.gridScale || 1;
+                    const footprintWidth = (dimensions.width + dimensions.height) * TILE_WIDTH * scale * 0.55;
                     const artWidth = Phaser.Math.Clamp(footprintWidth, 72, 320);
                     const artHeight = artWidth * sourceHeight / sourceWidth;
                     return [artWidth, artHeight, asset.baseline];
