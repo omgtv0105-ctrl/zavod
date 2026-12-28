@@ -390,18 +390,29 @@
         @media (max-width: 480px) {
             .welcome-steps { grid-template-columns: 1fr; }
             .welcome-step { min-height: 0; }
+            .match-board {
+                width: min(100%, 330px);
+                gap: 4px;
+                padding: 7px;
+                border-radius: 12px;
+            }
+            .match-tile { border-radius: 7px; }
+            .match-piece { width: 88%; height: 88%; }
         }
 
         .match-board {
             display: grid;
             grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 6px;
-            width: min(100%, 336px);
+            width: min(100%, 390px);
             margin: 0 auto;
             padding: 9px;
             border: 1px solid #ffffff1c;
             border-radius: 14px;
-            background: #101817;
+            background:
+                linear-gradient(135deg, #17201e, #0d1413),
+                #101817;
+            box-shadow: inset 0 0 28px #0007, 0 12px 32px #0005;
         }
 
         .match-tile {
@@ -411,20 +422,37 @@
             padding: 0;
             border: 1px solid #ffffff18;
             border-radius: 9px;
-            background: #263431;
+            background: linear-gradient(145deg, #263431, #151d1b);
             cursor: pointer;
             transition: transform .12s ease, box-shadow .12s ease;
         }
 
         .match-tile:hover { transform: scale(1.04); }
-        .match-tile.selected { box-shadow: 0 0 0 2px #e6f4ca; }
+        .match-tile.selected { box-shadow: 0 0 0 2px #e6f4ca, 0 0 18px #c8db9a55; }
         .match-tile.clearing { animation: puff .18s ease-in forwards; }
         @keyframes puff { to { opacity: 0; transform: scale(.12); } }
-        .match-gem { width: 55%; height: 55%; border: 1px solid #ffffff77; border-radius: 32%; box-shadow: inset 0 2px #fff8, inset 0 -3px #0005, 0 2px 4px #0007; }
-        .match-gem-0 { background: linear-gradient(145deg,#9adca2,#387853); }
-        .match-gem-1 { background: linear-gradient(145deg,#f3d16f,#be782a); }
-        .match-gem-2 { background: linear-gradient(145deg,#8bd6e2,#347c91); }
-        .match-gem-3 { background: linear-gradient(145deg,#db9a74,#9d503b); }
+        .match-piece {
+            display: grid;
+            width: 82%;
+            height: 82%;
+            place-items: center;
+            transition: transform .16s ease, filter .16s ease;
+        }
+        .match-piece img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            object-position: center;
+            filter: drop-shadow(0 4px 4px #0009);
+            pointer-events: none;
+        }
+        .match-tile.swapping .match-piece {
+            transform: translate(var(--swap-x, 0), var(--swap-y, 0));
+            animation: swapPiece .16s ease;
+        }
+        @keyframes swapPiece {
+            100% { transform: translate(0, 0); }
+        }
         .match-output { min-height: 24px; margin: 10px 0 0; color: #b7c9bc; font-size: 10px; text-align: center; }
         #finishBatch { display: block; width: 100%; margin-top: 10px; }
 
@@ -685,9 +713,12 @@
                 worker: { path: "assets/vehicles/worker.png", width: 90, height: 140, baseline: 0.92 }
             });
             const RESOURCES = [
-                { key: "parts", name: "Детали", color: "#78b986", icon: "D" },
-                { key: "paint", name: "Краска", color: "#64b9c9", icon: "K" },
-                { key: "boxes", name: "Изделия", color: "#ce8060", icon: "И" }
+                { key: "coal", name: "Уголь", color: "#5e6263", icon: "У", piece: "assets/match3/coal.png" },
+                { key: "copper", name: "Медь", color: "#b86a45", icon: "М", piece: "assets/match3/copper.png" },
+                { key: "bearing", name: "Подшипник", color: "#aeb6b8", icon: "П", piece: "assets/match3/bearing.png" },
+                { key: "gear", name: "Шестерня", color: "#d79a3d", icon: "Ш", piece: "assets/match3/gear.png" },
+                { key: "steel", name: "Сталь", color: "#9da7a9", icon: "С", piece: "assets/match3/steel.png" },
+                { key: "valve", name: "Клапан", color: "#b95d40", icon: "К", piece: "assets/match3/valve.png" }
             ];
             const OUTPUT_RESOURCES = RESOURCES;
             const BUILDINGS = {
@@ -737,7 +768,7 @@
             ];
             const initialState = () => ({
                 cash: START_CASH,
-                resources: { parts: 0, paint: 0, boxes: 0 },
+                resources: { coal: 0, copper: 0, bearing: 0, gear: 0, steel: 0, valve: 0 },
                 ordersDone: 0,
                 experience: 0,
                 orderNumber: 1,
@@ -828,9 +859,12 @@
                 const sizeBonus = Math.floor(tier / 2);
                 const qualityBonus = state.technologies && state.technologies.quality ? 1.12 : 1;
                 state.order = {
-                    parts: 3 + sizeBonus + Math.floor(Math.random() * 3),
-                    paint: 2 + sizeBonus + Math.floor(Math.random() * 3),
-                    boxes: 2 + Math.floor(sizeBonus / 2) + Math.floor(Math.random() * 2),
+                    coal: 2 + sizeBonus + Math.floor(Math.random() * 2),
+                    copper: 2 + sizeBonus + Math.floor(Math.random() * 2),
+                    bearing: 2 + sizeBonus + Math.floor(Math.random() * 2),
+                    gear: 2 + sizeBonus + Math.floor(Math.random() * 2),
+                    steel: 2 + sizeBonus + Math.floor(Math.random() * 2),
+                    valve: 2 + sizeBonus + Math.floor(Math.random() * 2),
                     reward: Math.round((2200 + (state.orderNumber - 1) * 280) * (1 + tier * 0.18) * qualityBonus)
                 };
             }
@@ -883,7 +917,15 @@
                         state.orderNumber = (Number(state.orderNumber) || 1) + 1;
                         state.order = null;
                     }
-                    if (!state.order) makeOrder();
+                    if (!state.order) {
+                        makeOrder();
+                    } else {
+                        for (const resource of RESOURCES) {
+                            if (!Number.isFinite(Number(state.order[resource.key]))) {
+                                state.order[resource.key] = 2;
+                            }
+                        }
+                    }
                     if (saved.version !== SAVE_VERSION || legacyShipment) saveGame();
                     notify("Сохранение загружено.", false);
                 } catch (error) {
@@ -1229,7 +1271,9 @@
             }
 
             function orderReady() {
-                return ["parts", "paint", "boxes"].every(key => state.resources[key] >= state.order[key]);
+                return RESOURCES.every(resource =>
+                    (state.resources[resource.key] || 0) >= (state.order[resource.key] || 0)
+                );
             }
 
             function drawResourceStrip() {
@@ -1619,7 +1663,7 @@
                         if (matchSelection && matchSelection.row === row && matchSelection.col === col) tile.classList.add("selected");
                         if (clearing.has(`${row},${col}`)) tile.classList.add("clearing");
                         tile.setAttribute("aria-label", `Ряд ${row + 1}, колонка ${col + 1}: ${OUTPUT_RESOURCES[type - 1].name}`);
-                        tile.innerHTML = `<span class="match-gem match-gem-${type - 1}" aria-hidden="true"></span>`;
+                        tile.innerHTML = `<span class="match-piece" aria-hidden="true"><img src="${OUTPUT_RESOURCES[type - 1].piece}" alt="" draggable="false"></span>`;
                         fragment.append(tile);
                     }
                 }
@@ -1654,7 +1698,7 @@
             async function resolveMatches() {
                 let matches = findMatches();
                 while (matches.size) {
-                    const counts = [0, 0, 0];
+                    const counts = Array(OUTPUT_RESOURCES.length).fill(0);
                     renderMatchBoard(matches);
                     await wait(180);
                     for (const key of matches) {
@@ -1715,12 +1759,28 @@
                 matchSelection = null;
                 [matchBoard[first.row][first.col], matchBoard[row][col]] =
                     [matchBoard[row][col], matchBoard[first.row][first.col]];
-                if (!findMatches().size) {
-                    [matchBoard[first.row][first.col], matchBoard[row][col]] =
-                        [matchBoard[row][col], matchBoard[first.row][first.col]];
+                const hasMatch = findMatches().size > 0;
+                [matchBoard[first.row][first.col], matchBoard[row][col]] =
+                    [matchBoard[row][col], matchBoard[first.row][first.col]];
+                if (!hasMatch) {
                     renderMatchBoard();
                     return;
                 }
+                const firstTile = ui.matchBoard.querySelector(`[data-row="${first.row}"][data-col="${first.col}"]`);
+                const secondTile = ui.matchBoard.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+                if (firstTile && secondTile) {
+                    const firstRect = firstTile.getBoundingClientRect();
+                    const secondRect = secondTile.getBoundingClientRect();
+                    firstTile.style.setProperty("--swap-x", `${secondRect.left - firstRect.left}px`);
+                    firstTile.style.setProperty("--swap-y", `${secondRect.top - firstRect.top}px`);
+                    secondTile.style.setProperty("--swap-x", `${firstRect.left - secondRect.left}px`);
+                    secondTile.style.setProperty("--swap-y", `${firstRect.top - secondRect.top}px`);
+                    firstTile.classList.add("swapping");
+                    secondTile.classList.add("swapping");
+                    await wait(160);
+                }
+                [matchBoard[first.row][first.col], matchBoard[row][col]] =
+                    [matchBoard[row][col], matchBoard[first.row][first.col]];
                 matchBusy = true;
                 matchMovesLeft--;
                 ui.finishBatch.disabled = true;
