@@ -350,6 +350,48 @@
         .modal-head p { margin: 4px 0 0; color: #a2b3aa; font-size: 10px; }
         #batchInfo { margin: 11px 0; color: #c4d2c8; font-size: 10px; }
 
+        .welcome-lead {
+            margin: 10px 0 14px;
+            color: #c7d4cc;
+            font-size: 12px;
+            line-height: 1.55;
+        }
+
+        .welcome-steps {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .welcome-step {
+            min-height: 112px;
+            padding: 11px;
+            border: 1px solid #ffffff18;
+            border-radius: 11px;
+            background: #ffffff08;
+        }
+
+        .welcome-step strong {
+            display: grid;
+            width: 25px;
+            height: 25px;
+            margin-bottom: 9px;
+            place-items: center;
+            border-radius: 50%;
+            background: #d7773d;
+            color: #fff5ea;
+            font-size: 11px;
+        }
+
+        .welcome-step h3 { margin: 0 0 5px; font-size: 11px; }
+        .welcome-step p { margin: 0; color: #a9b7ae; font-size: 9px; line-height: 1.45; }
+        #startWelcome { width: 100%; min-height: 38px; margin-top: 14px; }
+
+        @media (max-width: 480px) {
+            .welcome-steps { grid-template-columns: 1fr; }
+            .welcome-step { min-height: 0; }
+        }
+
         .match-board {
             display: grid;
             grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -557,6 +599,33 @@
         </section>
     </div>
 
+    <div id="welcomeModal" class="modal" hidden>
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+            <div class="modal-head">
+                <div><h2 id="welcomeTitle">Добро пожаловать на завод</h2><p>Краткая цель игры</p></div>
+            </div>
+            <p class="welcome-lead">Развивай цех, выпускай товары и выполняй заказы. Чем лучше производство, тем больше опыта и дохода получит завод.</p>
+            <div class="welcome-steps">
+                <article class="welcome-step">
+                    <strong>1</strong>
+                    <h3>Строй объекты</h3>
+                    <p>Выбери станок или склад в нижней панели и поставь его на свободную площадку.</p>
+                </article>
+                <article class="welcome-step">
+                    <strong>2</strong>
+                    <h3>Выпускай партии</h3>
+                    <p>Нажми на станок и собирай ряды из трёх фишек в мини-игре «три в ряд».</p>
+                </article>
+                <article class="welcome-step">
+                    <strong>3</strong>
+                    <h3>Отправляй заказы</h3>
+                    <p>Набери нужные ресурсы и нажми «Отгрузить заказ», чтобы получить деньги и опыт.</p>
+                </article>
+            </div>
+            <button id="startWelcome" class="glass-button" type="button">Начать игру</button>
+        </section>
+    </div>
+
     <div id="bootError" class="boot-error" hidden></div>
 
     <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
@@ -566,6 +635,7 @@
 
             const SAVE_KEY = "factory-simulator-save-v4";
             const SAVE_VERSION = 5;
+            const WELCOME_KEY = "factory-simulator-welcome-seen";
             const MAX_LEVEL = 5;
             const TILE_WIDTH = 82;
             const TILE_HEIGHT = 42;
@@ -712,6 +782,7 @@
                 finishBatch: document.querySelector("#finishBatch"),
                 technologyModal: document.querySelector("#technologyModal"),
                 technologyList: document.querySelector("#technologyList"),
+                welcomeModal: document.querySelector("#welcomeModal"),
                 bootError: document.querySelector("#bootError")
             };
 
@@ -1659,12 +1730,32 @@
                     : "Склад заполнен: партия завершена, но продукцию разместить не удалось.");
             }
 
+            function closeWelcome() {
+                ui.welcomeModal.hidden = true;
+                try {
+                    localStorage.setItem(WELCOME_KEY, "true");
+                } catch (error) {
+                    console.warn("Не удалось сохранить состояние окна приветствия:", error);
+                }
+            }
+
+            function showWelcome() {
+                let seen = false;
+                try {
+                    seen = localStorage.getItem(WELCOME_KEY) === "true";
+                } catch (error) {
+                    console.warn("Не удалось прочитать состояние окна приветствия:", error);
+                }
+                if (!seen) ui.welcomeModal.hidden = false;
+            }
+
             function bindInterface() {
                 document.querySelector("#pauseButton").addEventListener("click", () => {
                     state.paused = !state.paused;
                     updateHud();
                     saveGame();
                 });
+                document.querySelector("#startWelcome").addEventListener("click", closeWelcome);
                 document.querySelector("#speedButton").addEventListener("click", () => {
                     state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 3 : 1;
                     updateHud();
@@ -1708,7 +1799,8 @@
                 });
                 window.addEventListener("keydown", event => {
                     if (event.key === "Escape") {
-                        if (!ui.matchModal.hidden) finishBatch();
+                        if (!ui.welcomeModal.hidden) closeWelcome();
+                        else if (!ui.matchModal.hidden) finishBatch();
                         else if (!ui.technologyModal.hidden) ui.technologyModal.hidden = true;
                         else if (placementType || moveFacilityId) {
                             placementType = null;
@@ -2584,6 +2676,7 @@
                 loadGame();
                 bindInterface();
                 updateHud();
+                showWelcome();
                 const game = new Phaser.Game({
                     type: Phaser.AUTO,
                     parent: "world",
