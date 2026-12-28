@@ -1753,7 +1753,10 @@
                     }
                     this.load.once("complete", () => {
                         if (this.missingSprites.size) {
-                            showBootError(`PNG-заглушки включены. Не найдены файлы: ${Array.from(this.missingSprites).join(", ")}`);
+                            console.warn(
+                                "PNG-заглушки включены. Не найдены файлы:",
+                                Array.from(this.missingSprites).join(", ")
+                            );
                         }
                     });
                 }
