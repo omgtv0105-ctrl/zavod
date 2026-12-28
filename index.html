@@ -1,0 +1,2610 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Завод — экономический симулятор</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            font-family: "Segoe UI", Arial, sans-serif;
+            background: #111719;
+            color: #e7ece9;
+            font-synthesis: none;
+            --glass: #11181beF;
+            --line: #82909442;
+            --muted: #9aa5a5;
+            --mint: #a7c7bc;
+            --amber: #e6a054;
+            --signal: #d97738;
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+        body { background: #202729; }
+        button { color: inherit; font: inherit; }
+        button:focus-visible { outline: 2px solid #f4d781; outline-offset: 2px; }
+
+        #world {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse at 50% 42%, #4b5657 0, #293234 61%, #151d20 100%);
+        }
+
+        #world canvas { display: block; width: 100%; height: 100%; }
+
+        .hud {
+            position: fixed;
+            z-index: 3;
+            top: 12px;
+            left: 12px;
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            max-width: calc(100vw - 24px);
+            pointer-events: none;
+        }
+
+        .brand, .metric, .sim-controls, .order-card, .inspector, .dock, .toast {
+            border: 1px solid var(--line);
+            background: var(--glass);
+            box-shadow: 0 12px 32px #0008, inset 0 1px #ffffff12, inset 0 -1px #0005;
+            backdrop-filter: blur(12px);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 154px;
+            padding: 9px 13px;
+            border-radius: 14px;
+        }
+
+        .brand-mark {
+            display: grid;
+            width: 34px;
+            height: 34px;
+            place-items: center;
+            border: 1px solid #efa15b70;
+            border-radius: 8px;
+            background: linear-gradient(145deg, #b55f2d, #493328);
+            color: #ffe1be;
+            font-size: 19px;
+            font-weight: 900;
+        }
+
+        .brand strong { display: block; font-size: 14px; letter-spacing: .03em; }
+        .brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 9px; letter-spacing: .12em; }
+
+        .metric {
+            min-width: 92px;
+            padding: 8px 11px;
+            border-radius: 12px;
+        }
+
+        .metric-label {
+            display: block;
+            margin-bottom: 4px;
+            color: var(--muted);
+            font-size: 9px;
+            font-weight: 800;
+            letter-spacing: .11em;
+            text-transform: uppercase;
+        }
+
+        .metric strong { font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        #cashValue { color: var(--amber); }
+        #incomePerMinuteValue { color: var(--mint); }
+        #clockValue { color: #e8eee8; }
+        .factory-metric { min-width: 83px; }
+        .factory-metric > strong { display: inline-block; margin-right: 4px; color: #c9dfa0; }
+        .factory-metric > small { display: block; margin-top: 3px; color: #a4b39e; font-size: 8px; }
+        .xp-track { display: inline-block; width: 35px; height: 5px; overflow: hidden; border-radius: 5px; background: #ffffff20; vertical-align: middle; }
+        .xp-track > span { display: block; width: 0; height: 100%; background: #a7d77f; transition: width .2s ease; }
+
+        .resources-strip {
+            display: flex;
+            gap: 5px;
+            padding: 6px;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: var(--glass);
+            box-shadow: 0 10px 28px #0005;
+            backdrop-filter: blur(14px);
+        }
+
+        .resource-chip {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            min-width: 55px;
+            padding: 5px 7px;
+            border-radius: 8px;
+            background: #ffffff0b;
+            color: #dce8df;
+            font-size: 11px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .resource-chip b { font-size: 12px; }
+        .resource-dot { width: 9px; height: 9px; border-radius: 3px; box-shadow: inset 0 1px #fff8, 0 1px 3px #0008; }
+
+        .sim-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-left: auto;
+            padding: 5px;
+            border-radius: 11px;
+            pointer-events: auto;
+        }
+
+        .small-button, .icon-button {
+            min-height: 32px;
+            padding: 0 9px;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            background: #ffffff0b;
+            color: #dce8df;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .small-button:hover, .icon-button:hover { border-color: #ffffff26; background: #ffffff15; }
+        .icon-button { min-width: 33px; padding: 0 7px; font-size: 13px; }
+        #saveStatus { padding: 0 5px; color: #89c998; font-size: 9px; white-space: nowrap; }
+
+        .order-card {
+            position: fixed;
+            z-index: 3;
+            top: 82px;
+            right: 12px;
+            width: 214px;
+            padding: 12px;
+            border-radius: 14px;
+        }
+
+        .order-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .order-head h2 { margin: 0; font-size: 12px; letter-spacing: .04em; }
+        .order-reward { color: var(--amber); font-size: 11px; font-weight: 900; }
+        .order-sub { margin: 5px 0 9px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+        .order-list { display: grid; gap: 5px; }
+
+        .order-row {
+            display: grid;
+            grid-template-columns: 9px 1fr auto;
+            align-items: center;
+            gap: 6px;
+            color: #c7d3cc;
+            font-size: 10px;
+        }
+
+        .order-row b { color: #edf3ee; font-variant-numeric: tabular-nums; }
+        .order-row.ready b { color: var(--mint); }
+
+        .glass-button {
+            min-height: 32px;
+            padding: 0 10px;
+            border: 1px solid #e58b4d70;
+            border-radius: 8px;
+            background: linear-gradient(180deg, #8b512f, #543722);
+            color: #fff0e2;
+            font-size: 10px;
+            font-weight: 900;
+            cursor: pointer;
+        }
+
+        .glass-button:hover:not(:disabled) { filter: brightness(1.16); box-shadow: 0 0 0 1px #f3a05c33, 0 3px 12px #0007; }
+        .glass-button:disabled { border-color: #ffffff16; background: #ffffff0b; color: #71807a; cursor: not-allowed; }
+        #deliverOrder { width: 100%; margin-top: 10px; }
+
+        .dock {
+            position: fixed;
+            z-index: 3;
+            right: 14px;
+            bottom: 14px;
+            left: 14px;
+            display: flex;
+            align-items: stretch;
+            gap: 12px;
+            width: fit-content;
+            max-width: calc(100vw - 28px);
+            padding: 9px;
+            border-radius: 16px;
+        }
+
+        .dock-section { display: grid; gap: 6px; }
+        .dock-label { padding: 0 3px; color: #98aaa2; font-size: 8px; font-weight: 900; letter-spacing: .14em; }
+        .tool-list { display: flex; align-items: stretch; gap: 5px; }
+
+        .tool {
+            display: grid;
+            grid-template-columns: 31px auto;
+            align-items: center;
+            gap: 7px;
+            min-width: 119px;
+            min-height: 48px;
+            padding: 6px 9px;
+            border: 1px solid #ffffff16;
+            border-radius: 10px;
+            background: #ffffff09;
+            text-align: left;
+            cursor: pointer;
+            transition: background .13s ease, border-color .13s ease, transform .13s ease;
+        }
+
+        .tool:hover:not(:disabled) { border-color: #e88e4c99; background: #d2773820; }
+        .tool:active:not(:disabled) { transform: scale(.98); }
+        .tool.active { border-color: #f0a563; background: #b95e2b38; box-shadow: 0 0 0 1px #ed9b5744, 0 0 18px #d977381a; }
+        .tool:disabled { opacity: .43; cursor: not-allowed; }
+
+        .tool-art {
+            position: relative;
+            display: grid;
+            width: 30px;
+            height: 30px;
+            place-items: center;
+            overflow: hidden;
+            border: 1px solid #ffffff24;
+            border-radius: 8px;
+            background: linear-gradient(145deg, #526064, #222b2e);
+            color: #d0d5d2;
+        }
+
+        .tool-art img { width: 27px; height: 27px; object-fit: contain; }
+        .tool-copy strong { display: block; font-size: 10px; white-space: nowrap; }
+        .tool-copy small { display: block; margin-top: 3px; color: #a7b6ac; font-size: 9px; white-space: nowrap; }
+
+        .dock-divider { width: 1px; align-self: stretch; background: #ffffff1a; }
+        .dock-actions { display: flex; align-items: center; gap: 5px; }
+        .dock-actions .small-button { min-height: 38px; border: 1px solid #ffffff16; }
+
+        .inspector {
+            position: fixed;
+            z-index: 4;
+            top: 50%;
+            right: 14px;
+            width: 244px;
+            padding: 14px;
+            border-radius: 15px;
+            transform: translateY(-45%);
+        }
+
+        .inspector[hidden] { display: none; }
+        .inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .inspector h2 { margin: 0; font-size: 15px; }
+        .inspector p { margin: 5px 0 11px; color: #a8b7ad; font-size: 10px; line-height: 1.5; }
+        .inspector-stat { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid #ffffff14; color: #9eafa5; font-size: 10px; }
+        .inspector-stat strong { color: #e7eee8; font-variant-numeric: tabular-nums; }
+        .inspector-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+        .inspector-actions .glass-button { min-height: 34px; }
+        #upgradeObject, #manualRun, #sellObject { grid-column: 1 / -1; }
+        #sellObject { border-color: #d68f7760; background: #76443466; }
+        #upgradeObject { border-color: #e58b4d88; background: linear-gradient(180deg,#9a5a32,#633a25); }
+
+        .toast {
+            position: fixed;
+            z-index: 6;
+            top: 83px;
+            left: 50%;
+            max-width: min(460px, calc(100vw - 30px));
+            padding: 9px 14px;
+            border-radius: 10px;
+            color: #e7f0e8;
+            font-size: 11px;
+            line-height: 1.4;
+            text-align: center;
+            opacity: 0;
+            pointer-events: none;
+            transform: translate(-50%, -6px);
+            transition: opacity .16s ease, transform .16s ease;
+        }
+
+        .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+
+        .help {
+            position: fixed;
+            z-index: 2;
+            bottom: 111px;
+            left: 16px;
+            max-width: 300px;
+            padding: 8px 10px;
+            border: 1px solid #ffffff16;
+            border-radius: 9px;
+            background: #111a1dbb;
+            color: #c0cec4;
+            font-size: 9px;
+            line-height: 1.5;
+            pointer-events: none;
+        }
+
+        .help b { color: #e3eedf; }
+
+        .modal[hidden] { display: none; }
+        .modal {
+            position: fixed;
+            z-index: 10;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            padding: 14px;
+            background: #050a09d9;
+            backdrop-filter: blur(8px);
+        }
+
+        .modal-card {
+            width: min(100%, 470px);
+            padding: 18px;
+            border: 1px solid #ffffff2a;
+            border-radius: 18px;
+            background: #182322;
+            box-shadow: 0 25px 90px #000a;
+        }
+
+        .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .modal-head h2 { margin: 0; font-size: 17px; }
+        .modal-head p { margin: 4px 0 0; color: #a2b3aa; font-size: 10px; }
+        #batchInfo { margin: 11px 0; color: #c4d2c8; font-size: 10px; }
+
+        .match-board {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 6px;
+            width: min(100%, 336px);
+            margin: 0 auto;
+            padding: 9px;
+            border: 1px solid #ffffff1c;
+            border-radius: 14px;
+            background: #101817;
+        }
+
+        .match-tile {
+            display: grid;
+            aspect-ratio: 1;
+            place-items: center;
+            padding: 0;
+            border: 1px solid #ffffff18;
+            border-radius: 9px;
+            background: #263431;
+            cursor: pointer;
+            transition: transform .12s ease, box-shadow .12s ease;
+        }
+
+        .match-tile:hover { transform: scale(1.04); }
+        .match-tile.selected { box-shadow: 0 0 0 2px #e6f4ca; }
+        .match-tile.clearing { animation: puff .18s ease-in forwards; }
+        @keyframes puff { to { opacity: 0; transform: scale(.12); } }
+        .match-gem { width: 55%; height: 55%; border: 1px solid #ffffff77; border-radius: 32%; box-shadow: inset 0 2px #fff8, inset 0 -3px #0005, 0 2px 4px #0007; }
+        .match-gem-0 { background: linear-gradient(145deg,#9adca2,#387853); }
+        .match-gem-1 { background: linear-gradient(145deg,#f3d16f,#be782a); }
+        .match-gem-2 { background: linear-gradient(145deg,#8bd6e2,#347c91); }
+        .match-gem-3 { background: linear-gradient(145deg,#db9a74,#9d503b); }
+        .match-output { min-height: 24px; margin: 10px 0 0; color: #b7c9bc; font-size: 10px; text-align: center; }
+        #finishBatch { display: block; width: 100%; margin-top: 10px; }
+
+        .technology-list { display: grid; gap: 8px; margin-top: 14px; }
+        .technology-item {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 8px;
+            padding: 11px;
+            border: 1px solid #ffffff1b;
+            border-radius: 11px;
+            background: #ffffff08;
+        }
+        .technology-item h3 { margin: 0; font-size: 12px; }
+        .technology-item p { margin: 4px 0 0; color: #a8b7ad; font-size: 10px; line-height: 1.4; }
+        .technology-item .glass-button { min-width: 94px; }
+        .technology-item.locked { opacity: .58; }
+
+        .boot-error {
+            position: fixed;
+            z-index: 30;
+            inset: auto 16px 140px;
+            max-width: 520px;
+            margin: auto;
+            padding: 14px;
+            border: 1px solid #d38b68;
+            border-radius: 12px;
+            background: #442b24ed;
+            color: #fff0e7;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        @media (max-width: 1050px) {
+            .hud { flex-wrap: wrap; }
+            .sim-controls { margin-left: 0; }
+            .resources-strip { order: 2; }
+            .order-card { top: 122px; }
+            .help { bottom: 108px; }
+            .tool { min-width: 100px; grid-template-columns: 28px auto; }
+            .tool-art { width: 27px; height: 27px; }
+        }
+
+        @media (max-width: 700px) {
+            .brand { min-width: auto; }
+            .brand small { display: none; }
+            .metric { min-width: 78px; padding: 7px 8px; }
+            .metric strong { font-size: 12px; }
+            .resource-chip { min-width: 42px; padding: 5px; }
+            .resource-chip span:last-child { display: none; }
+            .order-card { top: 111px; right: 8px; width: 174px; padding: 9px; }
+            .order-sub { margin-bottom: 6px; }
+            .dock { right: 7px; bottom: 7px; left: 7px; max-width: calc(100vw - 14px); gap: 8px; overflow-x: auto; }
+            .tool { min-width: 95px; }
+            .dock-actions .small-button { padding: 0 7px; font-size: 9px; }
+            .help { bottom: 100px; left: 8px; max-width: 200px; font-size: 8px; }
+            .inspector { top: auto; right: 8px; bottom: 100px; width: min(244px, calc(100vw - 16px)); transform: none; }
+            .toast { top: 150px; }
+        }
+
+        @media (max-width: 430px) {
+            .hud { top: 7px; left: 7px; gap: 5px; max-width: calc(100vw - 14px); }
+            .brand { padding: 6px 8px; }
+            .brand-mark { width: 28px; height: 28px; }
+            .brand strong { font-size: 12px; }
+            .metric { min-width: 68px; padding: 6px; }
+            .metric-label { font-size: 7px; }
+            .metric strong { font-size: 10px; }
+            .resources-strip { padding: 3px; }
+            .resource-chip { min-width: 34px; gap: 3px; font-size: 9px; }
+            .sim-controls { padding: 3px; }
+            .small-button { min-height: 29px; padding: 0 7px; font-size: 9px; }
+            #saveStatus { display: none; }
+            .order-card { top: 104px; width: 154px; }
+            .order-head h2 { font-size: 10px; }
+            .order-row { font-size: 9px; }
+            .help { display: none; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+        }
+    </style>
+</head>
+<body>
+    <div id="world" aria-label="Изометрический цех"></div>
+
+    <header class="hud">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true">Z</span>
+            <div><strong>ЗАВОД</strong><small>ПРОИЗВОДСТВО / 01</small></div>
+        </div>
+        <div class="metric"><span class="metric-label">Баланс</span><strong id="cashValue">$50 000</strong></div>
+        <div class="metric"><span class="metric-label">Доход в минуту</span><strong id="incomePerMinuteValue">$0</strong></div>
+        <div class="metric factory-metric">
+            <span class="metric-label">Уровень завода</span>
+            <strong id="factoryLevelValue">1</strong>
+            <span class="xp-track"><span id="factoryXpBar"></span></span>
+            <small id="factoryXpText">0 / 60 опыта</small>
+        </div>
+        <div class="metric"><span class="metric-label">Время</span><strong id="clockValue">День 1 · 08:00</strong></div>
+        <div id="resourcesStrip" class="resources-strip" aria-label="Ресурсы"></div>
+        <div class="sim-controls">
+            <button id="pauseButton" class="icon-button" type="button" aria-label="Пауза">Ⅱ</button>
+            <button id="speedButton" class="small-button" type="button">1×</button>
+            <span id="saveStatus">Сохранено</span>
+        </div>
+    </header>
+
+    <section class="order-card" aria-label="Текущий заказ">
+        <div class="order-head"><h2>ЗАКАЗ <span id="orderNumber">01</span></h2><span id="orderReward" class="order-reward">$2 200</span></div>
+        <p class="order-sub">Выполнено заказов: <b id="ordersDoneValue">0</b> · собери партию и отгрузи клиенту.</p>
+        <div id="orderList" class="order-list"></div>
+        <button id="deliverOrder" class="glass-button" type="button" disabled>Отгрузить заказ</button>
+    </section>
+
+    <aside id="inspector" class="inspector" hidden>
+        <div class="inspector-head">
+            <div><h2 id="inspectorTitle">Станок</h2><p id="inspectorDescription">Управление оборудованием</p></div>
+            <button id="closeInspector" class="icon-button" type="button" aria-label="Закрыть панель">×</button>
+        </div>
+        <div id="inspectorStats"></div>
+        <div class="inspector-actions">
+            <button id="upgradeObject" class="glass-button" type="button">Улучшить</button>
+            <button id="rotateObject" class="glass-button" type="button">Повернуть</button>
+            <button id="moveObject" class="glass-button" type="button">Переместить</button>
+            <button id="manualRun" class="glass-button" type="button">Ручной выпуск</button>
+            <button id="sellObject" class="glass-button" type="button">Продать</button>
+        </div>
+    </aside>
+
+    <div class="help"><b>Управление</b> · колесо — масштаб · перетаскивание — камера · <b>R</b> — поворот · <b>Esc</b> — отмена</div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <nav class="dock" aria-label="Панель строительства">
+        <div class="dock-section">
+            <span class="dock-label">ПОСТРОИТЬ</span>
+            <div id="buildTools" class="tool-list"></div>
+        </div>
+        <div class="dock-divider"></div>
+        <div class="dock-section">
+            <span class="dock-label">ПРЕДПРИЯТИЕ</span>
+            <div class="dock-actions">
+                <button id="hireOperator" class="small-button" type="button">Нанять оператора</button>
+                <button id="researchButton" class="small-button" type="button">Технологии</button>
+                <button id="expandRoom" class="small-button" type="button">Расширить</button>
+            </div>
+        </div>
+    </nav>
+
+    <div id="matchModal" class="modal" hidden>
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="matchTitle">
+            <div class="modal-head">
+                <div><h2 id="matchTitle">Ручной выпуск партии</h2><p>Меняй соседние фишки, собирай серии из трёх и больше.</p></div>
+                <button id="closeMatch" class="icon-button" type="button" aria-label="Завершить партию">×</button>
+            </div>
+            <div id="batchInfo">7 ходов · бесплатный выпуск без затрат</div>
+            <div id="matchBoard" class="match-board" role="grid" aria-label="Поле три в ряд 6 на 6"></div>
+            <p id="batchOutput" class="match-output">Собранные товары появятся на складе после смены.</p>
+            <button id="finishBatch" class="glass-button" type="button">Завершить смену</button>
+        </section>
+    </div>
+
+    <div id="technologyModal" class="modal" hidden>
+        <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="technologyTitle">
+            <div class="modal-head">
+                <div><h2 id="technologyTitle">Технологический центр</h2><p id="technologySubtitle">Исследования открываются с ростом уровня завода.</p></div>
+                <button id="closeTechnology" class="icon-button" type="button" aria-label="Закрыть технологии">×</button>
+            </div>
+            <div id="technologyList" class="technology-list"></div>
+        </section>
+    </div>
+
+    <div id="bootError" class="boot-error" hidden></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+    <script>
+        (() => {
+            "use strict";
+
+            const SAVE_KEY = "factory-simulator-save-v4";
+            const SAVE_VERSION = 5;
+            const MAX_LEVEL = 5;
+            const TILE_WIDTH = 82;
+            const TILE_HEIGHT = 42;
+            const START_COLUMNS = 18;
+            const START_ROWS = 14;
+            const START_CASH = 50000;
+            const MATCH_SIZE = 6;
+            const MATCH_MOVES = 7;
+            const AUTO_MINUTES = 45;
+            const AUTO_REVENUE_PER_BATCH = 300;
+            const FACTORY_XP_THRESHOLDS = [0, 60, 150, 300, 520, 820, 1200];
+            // Central palette for future floor, wall and furnishing material variants.
+            const MATERIALS = Object.freeze({
+                concrete: [0x606563, 0x686b67, 0x5b605e, 0x656864],
+                concreteSeam: 0x414846,
+                wall: 0x303a3e,
+                wallDark: 0x252f33,
+                steel: 0x829092,
+                steelDark: 0x354145,
+                glass: 0x45646b,
+                glassLight: 0x8daeb0,
+                safety: 0xd77536,
+                safetyYellow: 0xe9b24c,
+                lamp: 0xffd69a,
+                shadow: 0x080c0f
+            });
+            const SPRITE_ASSETS = Object.freeze({
+                "floor-0": { path: "assets/textures/floor-0.png", width: 164, height: 84, baseline: 0.5, optional: true },
+                "floor-1": { path: "assets/textures/floor-1.png", width: 164, height: 84, baseline: 0.5, optional: true },
+                "floor-2": { path: "assets/textures/floor-2.png", width: 164, height: 84, baseline: 0.5, optional: true },
+                "floor-3": { path: "assets/textures/floor-3.png", width: 164, height: 84, baseline: 0.5, optional: true },
+                wall: { path: "assets/textures/wall.png", width: 128, height: 128 },
+                machine: { path: "assets/machines/machine.png", width: 192, height: 200, baseline: 0.98 },
+                press: { path: "assets/machines/press.png", width: 233, height: 239, baseline: 0.72 },
+                robot: { path: "assets/machines/robot.png", width: 274, height: 266, baseline: 0.71 },
+                conveyor: { path: "assets/machines/conveyor.png", width: 151, height: 123, baseline: 0.63 },
+                storage: { path: "assets/warehouse/storage.png", width: 233, height: 225, baseline: 0.98 },
+                palletLoad: { path: "assets/warehouse/pallet-load.png", width: 110, height: 90, baseline: 0.99 },
+                crate: { path: "assets/warehouse/crate.png", width: 34, height: 32, baseline: 0.84, optional: true },
+                office: { path: "assets/buildings/office.png", width: 233, height: 205, baseline: 0.68 },
+                locker: { path: "assets/buildings/locker.png", width: 192, height: 180, baseline: 0.69 },
+                window: { path: "assets/buildings/window.png", width: 122, height: 94 },
+                door: { path: "assets/buildings/door.png", width: 134, height: 160 },
+                gate: { path: "assets/buildings/gate.png", width: 176, height: 130 },
+                forklift: { path: "assets/vehicles/forklift.png", width: 120, height: 113, baseline: 0.67 },
+                worker: { path: "assets/vehicles/worker.png", width: 90, height: 140, baseline: 0.92 }
+            });
+            const RESOURCES = [
+                { key: "parts", name: "Детали", color: "#78b986", icon: "D" },
+                { key: "paint", name: "Краска", color: "#64b9c9", icon: "K" },
+                { key: "boxes", name: "Изделия", color: "#ce8060", icon: "И" }
+            ];
+            const OUTPUT_RESOURCES = RESOURCES;
+            const BUILDINGS = {
+                machine: {
+                    name: "Станок", price: 9000, width: 2, height: 2,
+                    description: "Производственная линия. Щёлкни объект, чтобы управлять.",
+                    icon: "machine", minLevel: 1
+                },
+                storage: {
+                    name: "Склад", price: 5000, width: 3, height: 2,
+                    description: "Соседний склад повышает выпуск и ускоряет автоматическую линию.",
+                    icon: "storage", minLevel: 1
+                },
+                office: {
+                    name: "Кабинет", price: 8000, width: 3, height: 2,
+                    description: "В пределах двух клеток даёт линии +15% эффективности.",
+                    icon: "office", minLevel: 1
+                },
+                locker: {
+                    name: "Раздевалка", price: 4000, width: 2, height: 2,
+                    description: "Помещение для персонала.",
+                    icon: "locker", minLevel: 1
+                },
+                conveyor: {
+                    name: "Конвейер", price: 1500, width: 2, height: 1,
+                    description: "Ускоряет автоматическую линию и повышает доход.",
+                    icon: "conveyor", minLevel: 1
+                },
+                press: {
+                    name: "Промышленный пресс", price: 18000, width: 3, height: 2,
+                    description: "Мощный станок с крупными партиями.", icon: "press", minLevel: 2
+                },
+                robot: {
+                    name: "Робоячейка", price: 36000, width: 3, height: 3,
+                    description: "Высокая скорость и встроенная автоматизация.", icon: "robot", minLevel: 4
+                }
+            };
+            const TECHNOLOGIES = [
+                { key: "lean", name: "Бережливое производство", description: "Повышает доход автоматических станков на 15%.", minLevel: 2 },
+                { key: "logistics", name: "Умная логистика", description: "Ускоряет автоматическую линию на 20%.", minLevel: 3 },
+                { key: "quality", name: "Контроль качества", description: "Повышает оплату за новые заказы на 12%.", minLevel: 4 }
+            ];
+            const starterFacilities = () => [
+                { id: 1, type: "machine", row: 5, col: 7, rotation: 0, level: 1 },
+                { id: 2, type: "storage", row: 5, col: 9, rotation: 0, level: 1 },
+                { id: 3, type: "conveyor", row: 7, col: 7, rotation: 0, level: 1 }
+            ];
+            const initialState = () => ({
+                cash: START_CASH,
+                resources: { parts: 0, paint: 0, boxes: 0 },
+                ordersDone: 0,
+                experience: 0,
+                orderNumber: 1,
+                order: null,
+                gameMinutes: 0,
+                autoProgress: 0,
+                employees: 0,
+                employeeLevels: [],
+                technologies: { lean: false, logistics: false, quality: false },
+                expansions: 0,
+                columns: START_COLUMNS,
+                rows: START_ROWS,
+                speed: 1,
+                paused: false,
+                facilities: starterFacilities(),
+                nextId: 4
+            });
+
+            const ui = {
+                cash: document.querySelector("#cashValue"),
+                incomePerMinute: document.querySelector("#incomePerMinuteValue"),
+                clock: document.querySelector("#clockValue"),
+                factoryLevel: document.querySelector("#factoryLevelValue"),
+                factoryXpBar: document.querySelector("#factoryXpBar"),
+                factoryXpText: document.querySelector("#factoryXpText"),
+                resources: document.querySelector("#resourcesStrip"),
+                orderList: document.querySelector("#orderList"),
+                orderNumber: document.querySelector("#orderNumber"),
+                ordersDone: document.querySelector("#ordersDoneValue"),
+                orderReward: document.querySelector("#orderReward"),
+                deliver: document.querySelector("#deliverOrder"),
+                buildTools: document.querySelector("#buildTools"),
+                inspector: document.querySelector("#inspector"),
+                inspectorTitle: document.querySelector("#inspectorTitle"),
+                inspectorDescription: document.querySelector("#inspectorDescription"),
+                inspectorStats: document.querySelector("#inspectorStats"),
+                manualRun: document.querySelector("#manualRun"),
+                toast: document.querySelector("#toast"),
+                matchModal: document.querySelector("#matchModal"),
+                matchBoard: document.querySelector("#matchBoard"),
+                batchInfo: document.querySelector("#batchInfo"),
+                batchOutput: document.querySelector("#batchOutput"),
+                finishBatch: document.querySelector("#finishBatch"),
+                technologyModal: document.querySelector("#technologyModal"),
+                technologyList: document.querySelector("#technologyList"),
+                bootError: document.querySelector("#bootError")
+            };
+
+            let state = initialState();
+
+            let simScene = null;
+            let placementType = null;
+            let moveFacilityId = null;
+            let selectedFacilityId = null;
+            let selectedEmployeeIndex = null;
+            let activeMachineId = null;
+            let matchBoard = [];
+            let matchSelection = null;
+            let matchMovesLeft = MATCH_MOVES;
+            let matchBusy = false;
+            let batchOutput = {};
+            let toastTimer = 0;
+            let saveTimer = 0;
+            let lastUiUpdate = 0;
+
+            function formatMoney(value) {
+                return `$${Math.round(value).toLocaleString("ru-RU")}`;
+            }
+
+            function notify(message, persistent = false) {
+                ui.toast.textContent = message;
+                ui.toast.classList.add("visible");
+                window.clearTimeout(toastTimer);
+                if (!persistent) {
+                    toastTimer = window.setTimeout(() => ui.toast.classList.remove("visible"), 3200);
+                }
+            }
+
+            function showBootError(message) {
+                ui.bootError.textContent = message;
+                ui.bootError.hidden = false;
+            }
+
+            function makeOrder() {
+                const officeLevel = Math.max(0, ...getFacilities("office").map(item => item.level || 1));
+                const tier = Math.max(0, getFactoryLevel() - 1) + Math.max(0, officeLevel - 1);
+                const sizeBonus = Math.floor(tier / 2);
+                const qualityBonus = state.technologies && state.technologies.quality ? 1.12 : 1;
+                state.order = {
+                    parts: 3 + sizeBonus + Math.floor(Math.random() * 3),
+                    paint: 2 + sizeBonus + Math.floor(Math.random() * 3),
+                    boxes: 2 + Math.floor(sizeBonus / 2) + Math.floor(Math.random() * 2),
+                    reward: Math.round((2200 + (state.orderNumber - 1) * 280) * (1 + tier * 0.18) * qualityBonus)
+                };
+            }
+
+            function loadGame() {
+                const serialized = localStorage.getItem(SAVE_KEY);
+                if (!serialized) {
+                    makeOrder();
+                    return;
+                }
+
+                try {
+                    const saved = JSON.parse(serialized);
+                    if (!saved || ![3, 4, SAVE_VERSION].includes(saved.version) || !Array.isArray(saved.facilities)) {
+                        throw new Error("формат файла сохранения не поддерживается");
+                    }
+                    const legacyShipment = saved.shipment;
+                    const savedResources = saved.resources || {};
+                    state = {
+                        ...initialState(),
+                        ...saved,
+                        resources: Object.fromEntries(RESOURCES.map(resource => [
+                            resource.key,
+                            Math.max(0, Number(savedResources[resource.key]) || 0)
+                        ])),
+                        order: saved.order || null,
+                        cash: Math.max(0, Number.isFinite(Number(saved.cash)) ? Number(saved.cash) : START_CASH),
+                        experience: Number.isFinite(Number(saved.experience))
+                            ? Number(saved.experience)
+                            : (Number(saved.ordersDone) || 0) * 35,
+                        facilities: saved.facilities.map(item => ({ ...item, level: Math.min(MAX_LEVEL, Math.max(1, Number(item.level) || 1)) })),
+                        employeeLevels: Array.isArray(saved.employeeLevels)
+                            ? saved.employeeLevels.slice(0, 5).map(level => Math.min(MAX_LEVEL, Math.max(1, Number(level) || 1)))
+                            : Array(Math.min(5, Math.max(0, Number(saved.employees) || 0))).fill(1),
+                        technologies: { lean: false, logistics: false, quality: false, ...saved.technologies },
+                        expansions: Number.isFinite(Number(saved.expansions))
+                            ? Number(saved.expansions)
+                            : Math.max(0, Math.floor(((Number(saved.columns) || START_COLUMNS) - START_COLUMNS) / 2))
+                    };
+                    delete state.revenue;
+                    delete state.expenses;
+                    delete state.shipment;
+                    delete state.billProgress;
+                    delete state.version;
+                    state.employees = state.employeeLevels.length;
+                    if (legacyShipment && Number.isFinite(Number(legacyShipment.reward))) {
+                        state.cash += Math.max(0, Number(legacyShipment.reward));
+                        state.experience += Math.max(0, Number(legacyShipment.experience) || 0);
+                        state.ordersDone = (Number(state.ordersDone) || 0) + 1;
+                        state.orderNumber = (Number(state.orderNumber) || 1) + 1;
+                        state.order = null;
+                    }
+                    if (!state.order) makeOrder();
+                    if (saved.version !== SAVE_VERSION || legacyShipment) saveGame();
+                    notify("Сохранение загружено.", false);
+                } catch (error) {
+                    state = initialState();
+                    makeOrder();
+                    notify(`Сохранение не загружено: ${error.message}`, true);
+                }
+            }
+
+            function saveGame() {
+                try {
+                    const snapshot = { ...state, version: SAVE_VERSION };
+                    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+                    document.querySelector("#saveStatus").textContent = "Сохранено";
+                } catch (error) {
+                    document.querySelector("#saveStatus").textContent = "Ошибка сохранения";
+                    notify(`Не удалось сохранить прогресс: ${error.message}`, true);
+                }
+            }
+
+            function distance(first, second) {
+                const firstSize = facilityDimensions(first);
+                const secondSize = facilityDimensions(second);
+                const horizontal = Math.max(
+                    0,
+                    first.col - (second.col + secondSize.width - 1),
+                    second.col - (first.col + firstSize.width - 1)
+                );
+                const vertical = Math.max(
+                    0,
+                    first.row - (second.row + secondSize.height - 1),
+                    second.row - (first.row + firstSize.height - 1)
+                );
+                return horizontal + vertical;
+            }
+
+            function facilityDimensions(facility) {
+                const definition = BUILDINGS[facility.type];
+                return facility.rotation % 2
+                    ? { width: definition.height, height: definition.width }
+                    : { width: definition.width, height: definition.height };
+            }
+
+            function isCellTaken(row, col, ignoreId = null) {
+                return state.facilities.some(facility => {
+                    if (facility.id === ignoreId) return false;
+                    const { width, height } = facilityDimensions(facility);
+                    return col >= facility.col && col < facility.col + width &&
+                        row >= facility.row && row < facility.row + height;
+                });
+            }
+
+            function hasRoom(type, row, col, ignoreId = null) {
+                const existing = ignoreId ? getFacility(ignoreId) : null;
+                const dimensions = existing
+                    ? facilityDimensions(existing)
+                    : { width: BUILDINGS[type].width, height: BUILDINGS[type].height };
+                const { width, height } = dimensions;
+                if (col < 0 || row < 0 || col + width > state.columns || row + height > state.rows) return false;
+                for (let r = row; r < row + height; r++) {
+                    for (let c = col; c < col + width; c++) {
+                        if (isCellTaken(r, c, ignoreId)) return false;
+                    }
+                }
+                return true;
+            }
+
+            function getFacilities(type) {
+                return state.facilities.filter(facility => facility.type === type);
+            }
+
+            function isProductionEquipment(type) {
+                return type === "machine" || type === "press" || type === "robot";
+            }
+
+            function getProductionEquipment() {
+                return state.facilities.filter(facility => isProductionEquipment(facility.type));
+            }
+
+            function getFactoryLevel() {
+                let level = 1;
+                while (level < FACTORY_XP_THRESHOLDS.length && state.experience >= FACTORY_XP_THRESHOLDS[level]) level++;
+                return level;
+            }
+
+            function getFactoryProgress() {
+                const level = getFactoryLevel();
+                const nextThreshold = FACTORY_XP_THRESHOLDS[level];
+                if (nextThreshold === undefined) return { current: state.experience, needed: 0, percent: 100 };
+                const currentThreshold = FACTORY_XP_THRESHOLDS[level - 1];
+                const needed = nextThreshold - currentThreshold;
+                const current = state.experience - currentThreshold;
+                return { current, needed, percent: Math.min(100, Math.round(current / needed * 100)) };
+            }
+
+            function getAverageLevel(type) {
+                const matching = getFacilities(type);
+                if (!matching.length) return 0;
+                return matching.reduce((total, item) => total + (item.level || 1), 0) / matching.length;
+            }
+
+            function getEmployeeLevel(index) {
+                return state.employeeLevels[index] || 1;
+            }
+
+            function getAverageEmployeeLevel() {
+                if (!state.employeeLevels.length) return 0;
+                return state.employeeLevels.reduce((total, level) => total + level, 0) / state.employeeLevels.length;
+            }
+
+            function getStoreCapacity() {
+                return 40 + getFacilities("storage").reduce((total, warehouse) => total + 100 + ((warehouse.level || 1) - 1) * 60, 0);
+            }
+
+            function getStoredOutput() {
+                return OUTPUT_RESOURCES.reduce((total, resource) => total + state.resources[resource.key], 0);
+            }
+
+            function addOutput(resourceKey, amount) {
+                const available = Math.max(0, getStoreCapacity() - getStoredOutput());
+                const accepted = Math.min(available, Math.max(0, Math.floor(amount)));
+                state.resources[resourceKey] += accepted;
+                return accepted;
+            }
+
+            function machineStats(level) {
+                return {
+                    speed: `${Math.round((1 + (level - 1) * 0.2) * 100)}%`,
+                    batch: `${1 + (level - 1)} ед. каждого товара`,
+                    automation: level >= 4 ? "Встроенная" : "Нужен оператор"
+                };
+            }
+
+            function getUpgradeCost(type, level) {
+                return Math.round(BUILDINGS[type].price * (0.32 + level * 0.18));
+            }
+
+            function getEmployeeUpgradeCost(index) {
+                return Math.round(1200 * (0.55 + getEmployeeLevel(index) * 0.42));
+            }
+
+            function getAutoInterval(equipment = null) {
+                const lineEquipment = equipment || getProductionEquipment().filter(isAutomaticMachine);
+                if (!lineEquipment.length) return AUTO_MINUTES;
+                const equipmentSpeed = lineEquipment.reduce((sum, item) => sum + 1 + ((item.level || 1) - 1) * 0.2, 0) / lineEquipment.length;
+                const conveyorSpeed = 1 + getFacilities("conveyor").reduce((sum, item) => sum + ((item.level || 1) - 1) * 0.12 + 0.08, 0);
+                const warehouseSpeed = 1 + getFacilities("storage").reduce((sum, item) => sum + ((item.level || 1) - 1) * 0.2, 0);
+                const researchSpeed = state.technologies.logistics ? 1.2 : 1;
+                return Math.max(8, AUTO_MINUTES / equipmentSpeed / conveyorSpeed / warehouseSpeed / researchSpeed);
+            }
+
+            function isAutomaticMachine(machine) {
+                return state.employees > 0 || (machine.level || 1) >= 4;
+            }
+
+            function getAutoBatchQuantity(machine, level = machine.level || 1) {
+                const equipment = { ...machine, level };
+                const skill = state.employeeLevels.length
+                    ? 1 + (getAverageEmployeeLevel() - 1) * 0.22
+                    : 1;
+                const lockerBonus = 1 + Math.max(0, getAverageLevel("locker") - 1) * 0.08;
+                return Math.max(1, Math.round(level * skill * lockerBonus * outputMultiplier(equipment)));
+            }
+
+            function getAutoRevenueMultiplier() {
+                const conveyorBonus = 1 + getFacilities("conveyor")
+                    .reduce((total, item) => total + ((item.level || 1) - 1) * 0.18, 0);
+                return conveyorBonus * (state.technologies.lean ? 1.15 : 1);
+            }
+
+            function getMachineIncomePerMinute(machine, level = machine.level || 1) {
+                const equipment = getProductionEquipment()
+                    .filter(item => item.id !== machine.id && isAutomaticMachine(item));
+                equipment.push({ ...machine, level });
+                const cycleMinutes = getAutoInterval(equipment);
+                return getAutoBatchQuantity(machine, level) * AUTO_REVENUE_PER_BATCH *
+                    getAutoRevenueMultiplier() / cycleMinutes;
+            }
+
+            function getIncomePerMinute() {
+                const automated = getProductionEquipment().filter(isAutomaticMachine);
+                if (!automated.length) return 0;
+                const cycleMinutes = getAutoInterval(automated);
+                return automated.reduce((total, machine) =>
+                    total + getAutoBatchQuantity(machine) * AUTO_REVENUE_PER_BATCH * getAutoRevenueMultiplier(),
+                0) / cycleMinutes;
+            }
+
+            function getExpansionCost() {
+                return 16000 + state.expansions * 9000;
+            }
+
+            function outputMultiplier(machine) {
+                return efficiencyFor(machine) * (1 + ((machine.level || 1) - 1) * 0.08);
+            }
+
+            function setUpgradeButton(level, cost) {
+                const button = document.querySelector("#upgradeObject");
+                button.disabled = level >= MAX_LEVEL || state.cash < cost;
+                button.textContent = level >= MAX_LEVEL
+                    ? "Максимальный уровень"
+                    : `Улучшить до ур. ${level + 1} · ${formatMoney(cost)}`;
+            }
+
+            function upgradeFacility(facility) {
+                const level = facility.level || 1;
+                if (level >= MAX_LEVEL) {
+                    notify("У этого объекта уже максимальный уровень.");
+                    return;
+                }
+                const cost = getUpgradeCost(facility.type, level);
+                if (state.cash < cost) {
+                    notify(`Для улучшения нужно ${formatMoney(cost)}. Баланс не изменён.`);
+                    return;
+                }
+                state.cash -= cost;
+                facility.level = level + 1;
+                renderInspector(facility);
+                updateHud();
+                if (simScene) simScene.spawnEffect("upgrade", facility);
+                simScene.requestDraw();
+                saveGame();
+                notify(`${BUILDINGS[facility.type].name} улучшен до ${facility.level}-го уровня.`);
+            }
+
+            function upgradeEmployee(index) {
+                const level = getEmployeeLevel(index);
+                if (level >= MAX_LEVEL) {
+                    notify("Квалификация оператора уже максимальная.");
+                    return;
+                }
+                const cost = getEmployeeUpgradeCost(index);
+                if (state.cash < cost) {
+                    notify(`Для обучения нужно ${formatMoney(cost)}. Баланс не изменён.`);
+                    return;
+                }
+                state.cash -= cost;
+                state.employeeLevels[index] = level + 1;
+                renderEmployeeInspector(index);
+                updateHud();
+                saveGame();
+                notify(`Квалификация оператора повышена до ${level + 1}-го уровня.`);
+            }
+
+            function upgradeSelected() {
+                if (selectedEmployeeIndex !== null) {
+                    upgradeEmployee(selectedEmployeeIndex);
+                    return;
+                }
+                const facility = getFacility(selectedFacilityId);
+                if (facility) upgradeFacility(facility);
+            }
+
+            function renderTechnologyPanel() {
+                ui.technologyList.replaceChildren(...TECHNOLOGIES.map(technology => {
+                    const item = document.createElement("article");
+                    const unlocked = getFactoryLevel() >= technology.minLevel;
+                    const researched = Boolean(state.technologies[technology.key]);
+                    item.className = unlocked ? "technology-item" : "technology-item locked";
+                    const button = document.createElement("button");
+                    button.className = "glass-button";
+                    button.type = "button";
+                    button.disabled = researched || !unlocked;
+                    button.textContent = researched
+                        ? "Изучено"
+                        : unlocked ? "Исследовать бесплатно" : `Уровень ${technology.minLevel}`;
+                    button.addEventListener("click", () => researchTechnology(technology));
+                    const description = document.createElement("div");
+                    description.innerHTML = `<h3>${technology.name}</h3><p>${technology.description}</p>`;
+                    item.append(description, button);
+                    return item;
+                }));
+                ui.technologyModal.hidden = false;
+            }
+
+            function researchTechnology(technology) {
+                if (state.technologies[technology.key]) return;
+                if (getFactoryLevel() < technology.minLevel) {
+                    notify(`Для исследования нужен уровень завода ${technology.minLevel}.`);
+                    return;
+                }
+                state.technologies[technology.key] = true;
+                ui.technologyModal.hidden = true;
+                updateHud();
+                saveGame();
+                notify(`Технология изучена: ${technology.name}.`);
+            }
+
+            function getUpgradeStats(type, level, facility = null) {
+                if (isProductionEquipment(type)) {
+                    const stats = machineStats(level);
+                    return [
+                        ["Скорость цикла", stats.speed],
+                        ["Объём выпуска", stats.batch],
+                        ["Потенциал дохода", `${formatMoney(getMachineIncomePerMinute(facility, level))} / мин`],
+                        ["Автоматизация", stats.automation]
+                    ];
+                }
+                if (type === "storage") {
+                    const capacity = 100 + (level - 1) * 60;
+                    const lineSpeed = 100 + (level - 1) * 20;
+                    return [["Вместимость", `${capacity} ед.`], ["Скорость линии", `${lineSpeed}%`]];
+                }
+                if (type === "office") {
+                    return [["Уровень заказов", `+${level - 1} к категории`], ["Надбавка к оплате", `${100 + (level - 1) * 18}%`]];
+                }
+                if (type === "locker") {
+                    return [["Эффективность сотрудников", `${100 + (level - 1) * 8}%`], ["Вместимость персонала", `${1 + level} чел.`]];
+                }
+                return [["Скорость линии", `${108 + (level - 1) * 12}%`], ["Доход линии", `${100 + (level - 1) * 18}%`]];
+            }
+
+            function efficiencyFor(machine) {
+                let multiplier = 1;
+                if (state.facilities.some(item => item.type === "storage" && distance(item, machine) <= 1)) multiplier += 0.25;
+                if (state.facilities.some(item => item.type === "office" && distance(item, machine) <= 2)) multiplier += 0.15;
+                if (state.employees > 0 && state.facilities.some(item => item.type === "office" && distance(item, machine) <= 4)) {
+                    multiplier += 0.1 + (getAverageEmployeeLevel() - 1) * 0.06;
+                }
+                multiplier += Math.max(0, getAverageLevel("locker") - 1) * 0.04;
+                return multiplier;
+            }
+
+            function machineAt(id) {
+                return state.facilities.find(item => item.id === id && isProductionEquipment(item.type));
+            }
+
+            function getFacility(id) {
+                return state.facilities.find(item => item.id === id);
+            }
+
+            function orderReady() {
+                return ["parts", "paint", "boxes"].every(key => state.resources[key] >= state.order[key]);
+            }
+
+            function drawResourceStrip() {
+                ui.resources.replaceChildren(...RESOURCES.map(resource => {
+                    const chip = document.createElement("div");
+                    chip.className = "resource-chip";
+                    chip.innerHTML = `<span class="resource-dot" style="background:${resource.color}"></span>
+                        <b>${state.resources[resource.key]}</b><span>${resource.name}</span>`;
+                    return chip;
+                }));
+            }
+
+            function canBuy(type) {
+                return state.cash >= BUILDINGS[type].price && getFactoryLevel() >= BUILDINGS[type].minLevel;
+            }
+
+            function renderBuildTools() {
+                ui.buildTools.replaceChildren(...Object.entries(BUILDINGS).map(([type, building]) => {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "tool";
+                    if (placementType === type) button.classList.add("active");
+                    button.disabled = !canBuy(type);
+                    const unlocked = getFactoryLevel() >= building.minLevel;
+                    const detail = unlocked
+                        ? `${formatMoney(building.price)} · ${building.width}×${building.height}`
+                        : `Откроется с ур. ${building.minLevel}`;
+                    button.innerHTML = `<span class="tool-art"><img src="${SPRITE_ASSETS[type].path}" alt="" aria-hidden="true"></span>
+                        <span class="tool-copy"><strong>${building.name}</strong><small>${detail}</small></span>`;
+                    button.querySelector(".tool-art img").addEventListener("error", event => {
+                        event.currentTarget.hidden = true;
+                    }, { once: true });
+                    button.addEventListener("click", () => {
+                        if (getFactoryLevel() < building.minLevel) {
+                            notify(`Нужен уровень завода ${building.minLevel}, чтобы открыть «${building.name}».`);
+                            return;
+                        }
+                        if (state.cash < building.price) {
+                            notify(`Для постройки «${building.name}» нужно ${formatMoney(building.price)}.`);
+                            return;
+                        }
+                        if (placementType === type) {
+                            placementType = null;
+                            notify("Размещение отменено.");
+                        } else {
+                            placementType = type;
+                            moveFacilityId = null;
+                            closeInspector();
+                            notify(`Выбран объект «${building.name}». Наведи курсор на свободное место и нажми для строительства.`);
+                        }
+                        renderBuildTools();
+                        if (simScene) simScene.updateHover();
+                    });
+                    return button;
+                }));
+            }
+
+            function renderOrder() {
+                ui.orderList.replaceChildren(...OUTPUT_RESOURCES.map(resource => {
+                    const row = document.createElement("div");
+                    const required = state.order[resource.key];
+                    const current = state.resources[resource.key];
+                    row.className = current >= required ? "order-row ready" : "order-row";
+                    row.innerHTML = `<span class="resource-dot" style="background:${resource.color}"></span>
+                        <span>${resource.name}</span><b>${Math.min(current, required)} / ${required}</b>`;
+                    return row;
+                }));
+                ui.orderNumber.textContent = String(state.orderNumber).padStart(2, "0");
+                ui.ordersDone.textContent = String(state.ordersDone);
+                ui.orderReward.textContent = formatMoney(state.order.reward);
+                ui.deliver.disabled = !orderReady();
+                ui.deliver.textContent = "Отгрузить заказ";
+            }
+
+            function updateHud() {
+                ui.cash.textContent = formatMoney(state.cash);
+                ui.incomePerMinute.textContent = `${formatMoney(getIncomePerMinute())} / мин`;
+                const level = getFactoryLevel();
+                const progress = getFactoryProgress();
+                ui.factoryLevel.textContent = level;
+                ui.factoryXpBar.style.width = `${progress.percent}%`;
+                ui.factoryXpText.textContent = progress.needed
+                    ? `${progress.current} / ${progress.needed} опыта`
+                    : `${state.experience} опыта · максимум`;
+                const totalMinutes = Math.floor(state.gameMinutes);
+                const clockMinutes = 8 * 60 + totalMinutes % (24 * 60);
+                const day = Math.floor(totalMinutes / (24 * 60)) + 1;
+                const hours = String(Math.floor(clockMinutes / 60)).padStart(2, "0");
+                const minutes = String(clockMinutes % 60).padStart(2, "0");
+                ui.clock.textContent = `День ${day} · ${hours}:${minutes}`;
+                document.querySelector("#pauseButton").textContent = state.paused ? "▶" : "Ⅱ";
+                document.querySelector("#speedButton").textContent = `${state.speed}×`;
+                drawResourceStrip();
+                renderOrder();
+                renderBuildTools();
+                document.querySelector("#hireOperator").disabled =
+                    state.employees >= 5 || !getProductionEquipment().length ||
+                    !getFacilities("office").length ||
+                    state.employees >= Math.max(2, ...getFacilities("locker").map(item => (item.level || 1) + 1));
+                document.querySelector("#expandRoom").disabled =
+                    state.cash < getExpansionCost() || state.columns >= 26 || state.rows >= 22 || level < 2;
+                document.querySelector("#expandRoom").textContent =
+                    level < 2 ? "Расширение · ур. 2" : `Расширить · ${formatMoney(getExpansionCost())}`;
+                document.querySelector("#researchButton").disabled = !TECHNOLOGIES.some(tech => !state.technologies[tech.key]);
+                if (simScene) simScene.requestDraw();
+            }
+
+            function renderInspector(facility) {
+                if (!facility) {
+                    closeInspector();
+                    return;
+                }
+                selectedFacilityId = facility.id;
+                selectedEmployeeIndex = null;
+                const building = BUILDINGS[facility.type];
+                const dimensions = facilityDimensions(facility);
+                const level = facility.level || 1;
+                const currentStats = getUpgradeStats(facility.type, level, facility);
+                const nextStats = level < MAX_LEVEL ? getUpgradeStats(facility.type, level + 1, facility) : [];
+                ui.inspectorTitle.textContent = building.name;
+                ui.inspectorDescription.textContent = building.description;
+                const values = [
+                    ["Уровень", `${level} / ${MAX_LEVEL}`],
+                    ["Положение", `${facility.col + 1} · ${facility.row + 1}`],
+                    ["Размер", `${dimensions.width} × ${dimensions.height} клетки`]
+                ];
+                currentStats.forEach(([label, value]) => values.push([`Сейчас · ${label}`, value]));
+                nextStats.forEach(([label, value]) => values.push([`Ур. ${level + 1} · ${label}`, value]));
+                if (isProductionEquipment(facility.type)) {
+                    values.push(["Эффективность линии", `${Math.round(outputMultiplier(facility) * 100)}%`]);
+                    ui.manualRun.hidden = false;
+                    ui.manualRun.disabled = false;
+                    ui.manualRun.textContent = "Бесплатный ручной выпуск · три в ряд";
+                } else {
+                    ui.manualRun.hidden = true;
+                }
+                document.querySelector("#rotateObject").hidden = false;
+                document.querySelector("#moveObject").hidden = false;
+                document.querySelector("#sellObject").hidden = false;
+                setUpgradeButton(level, getUpgradeCost(facility.type, level));
+                ui.inspectorStats.replaceChildren(...values.map(([label, value]) => {
+                    const line = document.createElement("div");
+                    line.className = "inspector-stat";
+                    line.innerHTML = `<span>${label}</span><strong>${value}</strong>`;
+                    return line;
+                }));
+                ui.inspector.hidden = false;
+            }
+
+            function renderEmployeeInspector(index) {
+                if (index < 0 || index >= state.employeeLevels.length) {
+                    closeInspector();
+                    return;
+                }
+                selectedFacilityId = null;
+                selectedEmployeeIndex = index;
+                const level = getEmployeeLevel(index);
+                const currentProductivity = `${100 + (level - 1) * 22}%`;
+                const nextProductivity = `${100 + level * 22}%`;
+                const lockerBonus = Math.max(0, getAverageLevel("locker") - 1) * 8;
+                ui.inspectorTitle.textContent = `Оператор ${index + 1}`;
+                ui.inspectorDescription.textContent = "Квалификация увеличивает выпуск и скорость автоматической линии.";
+                ui.manualRun.hidden = true;
+                document.querySelector("#rotateObject").hidden = true;
+                document.querySelector("#moveObject").hidden = true;
+                document.querySelector("#sellObject").hidden = true;
+                const values = [
+                    ["Уровень", `${level} / ${MAX_LEVEL}`],
+                    ["Производительность сейчас", currentProductivity],
+                    ["После обучения", level < MAX_LEVEL ? nextProductivity : "Максимум"],
+                    ["Бонус раздевалки", `+${lockerBonus}%`],
+                    ["Затраты", "Отсутствуют"]
+                ];
+                ui.inspectorStats.replaceChildren(...values.map(([label, value]) => {
+                    const line = document.createElement("div");
+                    line.className = "inspector-stat";
+                    line.innerHTML = `<span>${label}</span><strong>${value}</strong>`;
+                    return line;
+                }));
+                setUpgradeButton(level, getEmployeeUpgradeCost(index));
+                ui.inspector.hidden = false;
+            }
+
+            function closeInspector() {
+                ui.inspector.hidden = true;
+                selectedFacilityId = null;
+                selectedEmployeeIndex = null;
+            }
+
+            function placeBuilding(type, row, col) {
+                if (getFactoryLevel() < BUILDINGS[type].minLevel) {
+                    notify(`Для постройки нужен уровень завода ${BUILDINGS[type].minLevel}.`);
+                    return false;
+                }
+                if (!hasRoom(type, row, col)) {
+                    notify("Здесь недостаточно свободного места для объекта.");
+                    return false;
+                }
+                const building = BUILDINGS[type];
+                if (state.cash < building.price) {
+                    notify("Недостаточно денег для строительства.");
+                    return false;
+                }
+                state.cash -= building.price;
+                const facility = { id: state.nextId++, type, row, col, rotation: 0, level: 1 };
+                state.facilities.push(facility);
+                if (simScene) simScene.spawnEffect("build", facility);
+                placementType = null;
+                notify(`${building.name} построен.`);
+                updateHud();
+                saveGame();
+                return true;
+            }
+
+            function moveBuilding(facility, row, col) {
+                if (!hasRoom(facility.type, row, col, facility.id)) {
+                    notify("Новое место занято или выходит за границу помещения.");
+                    return false;
+                }
+                facility.row = row;
+                facility.col = col;
+                moveFacilityId = null;
+                selectedFacilityId = facility.id;
+                notify(`${BUILDINGS[facility.type].name} перемещён.`);
+                updateHud();
+                renderInspector(facility);
+                saveGame();
+                return true;
+            }
+
+            function rotateBuilding(facility) {
+                const nextRotation = (facility.rotation + 1) % 4;
+                const oldRotation = facility.rotation;
+                facility.rotation = nextRotation;
+                if (!hasRoom(facility.type, facility.row, facility.col, facility.id)) {
+                    facility.rotation = oldRotation;
+                    notify("Для поворота не хватает свободного места.");
+                    return;
+                }
+                updateHud();
+                renderInspector(facility);
+                saveGame();
+            }
+
+            function sellBuilding(facility) {
+                const refund = Math.floor(BUILDINGS[facility.type].price * 0.6);
+                state.cash += refund;
+                state.facilities = state.facilities.filter(item => item.id !== facility.id);
+                if (isProductionEquipment(facility.type) && !getProductionEquipment().length) state.employees = 0;
+                state.employeeLevels.length = state.employees;
+                closeInspector();
+                notify(`${BUILDINGS[facility.type].name} продан за ${formatMoney(refund)}.`);
+                updateHud();
+                saveGame();
+            }
+
+            function hireOperator() {
+                if (state.employees >= 5) {
+                    notify("В прототипе можно нанять не больше пяти операторов.");
+                    return;
+                }
+                if (!getProductionEquipment().length || !getFacilities("office").length) {
+                    notify("Для найма оператора сначала построй станок и кабинет.");
+                    return;
+                }
+                state.employeeLevels.push(1);
+                state.employees = state.employeeLevels.length;
+                notify("Оператор нанят бесплатно. Станки будут выпускать продукцию автоматически.");
+                updateHud();
+                saveGame();
+            }
+
+            function expandRoom() {
+                const price = getExpansionCost();
+                if (getFactoryLevel() < 2 || state.cash < price || state.columns >= 26 || state.rows >= 22) {
+                    notify("Расширение недоступно: проверь баланс и размер территории.");
+                    return;
+                }
+                state.cash -= price;
+                state.columns = Math.min(26, state.columns + 2);
+                state.rows = Math.min(22, state.rows + 2);
+                state.expansions++;
+                notify(`Цех расширен до ${state.columns} × ${state.rows} клеток.`);
+                updateHud();
+                saveGame();
+            }
+
+            function deliverOrder() {
+                if (!orderReady()) return;
+                const order = { ...state.order };
+                for (const resource of OUTPUT_RESOURCES) state.resources[resource.key] -= order[resource.key];
+                const experience = 35 + (getFactoryLevel() - 1) * 5 + Math.max(0, getAverageLevel("office") - 1) * 5;
+                const previousLevel = getFactoryLevel();
+                state.cash += Math.max(0, Number(order.reward) || 0);
+                state.experience += experience;
+                state.ordersDone++;
+                state.orderNumber++;
+                if (simScene) simScene.spawnEffect("shipment", getProductionEquipment()[0]);
+                makeOrder();
+                updateHud();
+                saveGame();
+                const newLevel = getFactoryLevel();
+                if (newLevel > previousLevel) {
+                    notify(`Заказ отгружен: +${formatMoney(order.reward)}, ${experience} опыта. Завод достиг ${newLevel}-го уровня!`);
+                } else {
+                    notify(`Заказ отгружен: +${formatMoney(order.reward)} и ${experience} опыта.`);
+                }
+            }
+
+            function runAutomaticProduction() {
+                let produced = 0;
+                let earned = 0;
+                for (const machine of getProductionEquipment()) {
+                    if (!isAutomaticMachine(machine)) continue;
+                    const quantity = getAutoBatchQuantity(machine);
+                    produced += quantity;
+                    earned += Math.round(quantity * AUTO_REVENUE_PER_BATCH * getAutoRevenueMultiplier());
+                }
+                if (!earned) return;
+                state.cash += earned;
+                if (simScene) {
+                    for (const machine of getProductionEquipment()) {
+                        if (isAutomaticMachine(machine)) simScene.spawnEffect("production", machine);
+                    }
+                }
+                updateHud();
+                saveGame();
+                const productWord = produced === 1 ? "комплект" : produced < 5 ? "комплекта" : "комплектов";
+                notify(`Автоматическая продажа: ${produced} ${productWord} продукции · +${formatMoney(earned)}.`);
+            }
+
+            function updateSimulation(delta) {
+                if (state.paused) return;
+                const gameMinutes = delta / 1000 * state.speed * 5;
+                state.gameMinutes += gameMinutes;
+                state.autoProgress += gameMinutes;
+                while (state.autoProgress >= getAutoInterval()) {
+                    state.autoProgress -= getAutoInterval();
+                    runAutomaticProduction();
+                }
+            }
+
+            function openMatchGame(machine) {
+                activeMachineId = machine.id;
+                matchSelection = null;
+                matchMovesLeft = MATCH_MOVES;
+                batchOutput = Object.fromEntries(OUTPUT_RESOURCES.map(resource => [resource.key, 0]));
+                matchBusy = false;
+                createMatchBoard();
+                renderMatchBoard();
+                updateBatchInfo();
+                ui.matchModal.hidden = false;
+                ui.finishBatch.disabled = false;
+                ui.manualRun.disabled = false;
+            }
+
+            function createMatchBoard() {
+                matchBoard = Array.from({ length: MATCH_SIZE }, () => Array(MATCH_SIZE).fill(null));
+                for (let row = 0; row < MATCH_SIZE; row++) {
+                    for (let col = 0; col < MATCH_SIZE; col++) {
+                        let type;
+                        do {
+                            type = 1 + Math.floor(Math.random() * OUTPUT_RESOURCES.length);
+                        } while (
+                            (col >= 2 && matchBoard[row][col - 1] === type && matchBoard[row][col - 2] === type) ||
+                            (row >= 2 && matchBoard[row - 1][col] === type && matchBoard[row - 2][col] === type)
+                        );
+                        matchBoard[row][col] = type;
+                    }
+                }
+            }
+
+            function renderMatchBoard(clearing = new Set()) {
+                const fragment = document.createDocumentFragment();
+                for (let row = 0; row < MATCH_SIZE; row++) {
+                    for (let col = 0; col < MATCH_SIZE; col++) {
+                        const tile = document.createElement("button");
+                        const type = matchBoard[row][col];
+                        tile.type = "button";
+                        tile.className = "match-tile";
+                        tile.dataset.row = row;
+                        tile.dataset.col = col;
+                        if (matchSelection && matchSelection.row === row && matchSelection.col === col) tile.classList.add("selected");
+                        if (clearing.has(`${row},${col}`)) tile.classList.add("clearing");
+                        tile.setAttribute("aria-label", `Ряд ${row + 1}, колонка ${col + 1}: ${OUTPUT_RESOURCES[type - 1].name}`);
+                        tile.innerHTML = `<span class="match-gem match-gem-${type - 1}" aria-hidden="true"></span>`;
+                        fragment.append(tile);
+                    }
+                }
+                ui.matchBoard.replaceChildren(fragment);
+            }
+
+            function findMatches() {
+                const matches = new Set();
+                for (let row = 0; row < MATCH_SIZE; row++) {
+                    let start = 0;
+                    while (start < MATCH_SIZE) {
+                        let end = start + 1;
+                        while (end < MATCH_SIZE && matchBoard[row][end] === matchBoard[row][start]) end++;
+                        if (end - start >= 3) for (let col = start; col < end; col++) matches.add(`${row},${col}`);
+                        start = end;
+                    }
+                }
+                for (let col = 0; col < MATCH_SIZE; col++) {
+                    let start = 0;
+                    while (start < MATCH_SIZE) {
+                        let end = start + 1;
+                        while (end < MATCH_SIZE && matchBoard[end][col] === matchBoard[start][col]) end++;
+                        if (end - start >= 3) for (let row = start; row < end; row++) matches.add(`${row},${col}`);
+                        start = end;
+                    }
+                }
+                return matches;
+            }
+
+            const wait = ms => new Promise(resolve => window.setTimeout(resolve, ms));
+
+            async function resolveMatches() {
+                let matches = findMatches();
+                while (matches.size) {
+                    const counts = [0, 0, 0];
+                    renderMatchBoard(matches);
+                    await wait(180);
+                    for (const key of matches) {
+                        const [row, col] = key.split(",").map(Number);
+                        counts[matchBoard[row][col] - 1]++;
+                        matchBoard[row][col] = null;
+                    }
+                    for (let col = 0; col < MATCH_SIZE; col++) {
+                        let writeRow = MATCH_SIZE - 1;
+                        for (let row = MATCH_SIZE - 1; row >= 0; row--) {
+                            if (matchBoard[row][col] !== null) {
+                                matchBoard[writeRow][col] = matchBoard[row][col];
+                                writeRow--;
+                            }
+                        }
+                        while (writeRow >= 0) matchBoard[writeRow--][col] = 1 + Math.floor(Math.random() * OUTPUT_RESOURCES.length);
+                    }
+                    const machine = machineAt(activeMachineId);
+                    const efficiency = machine ? efficiencyFor(machine) : 1;
+                    for (let i = 0; i < OUTPUT_RESOURCES.length; i++) {
+                        batchOutput[OUTPUT_RESOURCES[i].key] += Math.round(counts[i] * efficiency);
+                    }
+                    renderMatchBoard();
+                    updateBatchInfo();
+                    await wait(90);
+                    matches = findMatches();
+                }
+            }
+
+            function updateBatchInfo() {
+                const production = OUTPUT_RESOURCES
+                    .filter(resource => batchOutput[resource.key] > 0)
+                    .map(resource => `${resource.name}: +${batchOutput[resource.key]}`);
+                ui.batchInfo.textContent = `${matchMovesLeft} ходов · коэффициент линии ${machineAt(activeMachineId) ? efficiencyFor(machineAt(activeMachineId)).toFixed(2) : "1.00"}×`;
+                ui.batchOutput.textContent = production.length
+                    ? `В партии: ${production.join(" · ")}`
+                    : "Бесплатный выпуск: затраты отсутствуют.";
+            }
+
+            async function chooseMatchTile(row, col) {
+                if (matchBusy || matchMovesLeft <= 0) return;
+                if (!matchSelection) {
+                    matchSelection = { row, col };
+                    renderMatchBoard();
+                    return;
+                }
+                if (matchSelection.row === row && matchSelection.col === col) {
+                    matchSelection = null;
+                    renderMatchBoard();
+                    return;
+                }
+                if (Math.abs(matchSelection.row - row) + Math.abs(matchSelection.col - col) !== 1) {
+                    matchSelection = { row, col };
+                    renderMatchBoard();
+                    return;
+                }
+                const first = matchSelection;
+                matchSelection = null;
+                [matchBoard[first.row][first.col], matchBoard[row][col]] =
+                    [matchBoard[row][col], matchBoard[first.row][first.col]];
+                if (!findMatches().size) {
+                    [matchBoard[first.row][first.col], matchBoard[row][col]] =
+                        [matchBoard[row][col], matchBoard[first.row][first.col]];
+                    renderMatchBoard();
+                    return;
+                }
+                matchBusy = true;
+                matchMovesLeft--;
+                ui.finishBatch.disabled = true;
+                updateBatchInfo();
+                await resolveMatches();
+                matchBusy = false;
+                ui.finishBatch.disabled = false;
+                updateBatchInfo();
+                if (matchMovesLeft === 0) finishBatch();
+            }
+
+            function finishBatch() {
+                if (matchBusy || ui.matchModal.hidden) return;
+                let produced = 0;
+                for (const resource of OUTPUT_RESOURCES) {
+                    produced += addOutput(resource.key, batchOutput[resource.key]);
+                }
+                ui.matchModal.hidden = true;
+                activeMachineId = null;
+                if (selectedFacilityId) renderInspector(getFacility(selectedFacilityId));
+                updateHud();
+                saveGame();
+                notify(produced
+                    ? `Ручная партия завершена: на склад поступило ${produced} ед. продукции.`
+                    : "Склад заполнен: партия завершена, но продукцию разместить не удалось.");
+            }
+
+            function bindInterface() {
+                document.querySelector("#pauseButton").addEventListener("click", () => {
+                    state.paused = !state.paused;
+                    updateHud();
+                    saveGame();
+                });
+                document.querySelector("#speedButton").addEventListener("click", () => {
+                    state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 3 : 1;
+                    updateHud();
+                    saveGame();
+                });
+                document.querySelector("#hireOperator").addEventListener("click", hireOperator);
+                document.querySelector("#expandRoom").addEventListener("click", expandRoom);
+                document.querySelector("#upgradeObject").addEventListener("click", upgradeSelected);
+                document.querySelector("#researchButton").addEventListener("click", renderTechnologyPanel);
+                document.querySelector("#closeTechnology").addEventListener("click", () => {
+                    ui.technologyModal.hidden = true;
+                });
+                ui.deliver.addEventListener("click", deliverOrder);
+                document.querySelector("#closeInspector").addEventListener("click", closeInspector);
+                document.querySelector("#rotateObject").addEventListener("click", () => {
+                    const facility = getFacility(selectedFacilityId);
+                    if (facility) rotateBuilding(facility);
+                });
+                document.querySelector("#moveObject").addEventListener("click", () => {
+                    const facility = getFacility(selectedFacilityId);
+                    if (!facility) return;
+                    moveFacilityId = facility.id;
+                    placementType = null;
+                    ui.inspector.hidden = true;
+                    notify("Выбери свободное место для перемещения объекта.");
+                    if (simScene) simScene.updateHover();
+                });
+                document.querySelector("#sellObject").addEventListener("click", () => {
+                    const facility = getFacility(selectedFacilityId);
+                    if (facility) sellBuilding(facility);
+                });
+                ui.manualRun.addEventListener("click", () => {
+                    const machine = machineAt(selectedFacilityId);
+                    if (machine) openMatchGame(machine);
+                });
+                ui.finishBatch.addEventListener("click", finishBatch);
+                document.querySelector("#closeMatch").addEventListener("click", finishBatch);
+                ui.matchBoard.addEventListener("click", event => {
+                    const tile = event.target.closest(".match-tile");
+                    if (tile) chooseMatchTile(Number(tile.dataset.row), Number(tile.dataset.col));
+                });
+                window.addEventListener("keydown", event => {
+                    if (event.key === "Escape") {
+                        if (!ui.matchModal.hidden) finishBatch();
+                        else if (!ui.technologyModal.hidden) ui.technologyModal.hidden = true;
+                        else if (placementType || moveFacilityId) {
+                            placementType = null;
+                            moveFacilityId = null;
+                            if (simScene) simScene.updateHover();
+                            renderBuildTools();
+                            notify("Режим отменён.");
+                        } else closeInspector();
+                    }
+                    if (event.key.toLowerCase() === "r" && ui.matchModal.hidden && selectedFacilityId) {
+                        const facility = getFacility(selectedFacilityId);
+                        if (facility) rotateBuilding(facility);
+                    }
+                });
+                window.addEventListener("pagehide", saveGame);
+            }
+
+            class FactoryScene extends Phaser.Scene {
+                constructor() {
+                    super("Factory");
+                    this.elapsed = 0;
+                    this.pointerDrag = null;
+                    this.hoverCell = null;
+                    this.drawRequested = true;
+                    this.visualEffects = [];
+                    this.facilitySprites = new Map();
+                    this.storagePalletSprites = new Map();
+                    this.workerSprites = new Map();
+                    this.conveyorCargoSprites = new Map();
+                    this.missingSprites = new Set();
+                    this.floorTiles = [];
+                    this.wallMaskSources = [];
+                }
+
+                preload() {
+                    this.load.on("loaderror", file => {
+                        const asset = SPRITE_ASSETS[file.key];
+                        if (asset && !asset.optional) this.missingSprites.add(asset.path);
+                    });
+                    for (const [key, asset] of Object.entries(SPRITE_ASSETS)) {
+                        this.load.image(key, asset.path);
+                    }
+                    this.load.once("complete", () => {
+                        if (this.missingSprites.size) {
+                            showBootError(`PNG-заглушки включены. Не найдены файлы: ${Array.from(this.missingSprites).join(", ")}`);
+                        }
+                    });
+                }
+
+                create() {
+                    simScene = this;
+                    this.cameras.main.setBackgroundColor("#1d2528");
+                    this.floorGraphics = this.add.graphics().setDepth(0);
+                    this.floorTileLayer = this.add.container(0, 0).setDepth(1);
+                    this.wallBaseGraphics = this.add.graphics().setDepth(1.5);
+                    this.wallTextureLayer = this.add.container(0, 0).setDepth(1.75);
+                    this.environmentGraphics = this.add.graphics().setDepth(2);
+                    this.entityGraphics = this.add.graphics().setDepth(100);
+                    this.previewSprite = this.add.image(0, 0, this.textures.exists("machine") ? "machine" : "__WHITE")
+                        .setOrigin(0.5, SPRITE_ASSETS.machine.baseline)
+                        .setDepth(99).setVisible(false);
+                    this.forkliftSprite = this.add.image(0, 0, this.textures.exists("forklift") ? "forklift" : "__WHITE")
+                        .setOrigin(0.5, SPRITE_ASSETS.forklift.baseline)
+                        .setDisplaySize(SPRITE_ASSETS.forklift.width, SPRITE_ASSETS.forklift.height)
+                        .setDepth(70).setVisible(this.textures.exists("forklift"));
+                    this.resizeWorld();
+                    this.input.on("pointerdown", pointer => this.onPointerDown(pointer));
+                    this.input.on("pointermove", pointer => this.onPointerMove(pointer));
+                    this.input.on("pointerup", pointer => this.onPointerUp(pointer));
+                    this.input.on("wheel", (pointer, gameObjects, deltaX, deltaY) => this.onWheel(pointer, deltaY));
+                    this.scale.on("resize", () => this.resizeWorld());
+                    this.drawFloor();
+                    this.requestDraw();
+                }
+
+                resizeWorld() {
+                    const size = this.scale.gameSize;
+                    this.width = size.width;
+                    this.height = size.height;
+                    this.originX = this.width / 2 - (state.columns - state.rows) * TILE_WIDTH / 4;
+                    this.originY = 76;
+                    const mapWidth = (state.columns + state.rows) * TILE_WIDTH / 2;
+                    const mapHeight = (state.columns + state.rows) * TILE_HEIGHT / 2;
+                    const usableHeight = Math.max(250, this.height - 155);
+                    const fit = Math.min((this.width - 35) / (mapWidth + 90), usableHeight / (mapHeight + 145));
+                    this.cameras.main.setZoom(Phaser.Math.Clamp(fit, 0.48, 1.12));
+                    this.cameras.main.centerOn(this.width / 2, this.originY + mapHeight / 2 - 18);
+                    this.cameraTargetScrollX = this.cameras.main.scrollX;
+                    this.cameraTargetScrollY = this.cameras.main.scrollY;
+                    this.cameraTargetZoom = this.cameras.main.zoom;
+                    this.cameras.main.setBounds(-1200, -900, this.width + 2400, this.height + 1800);
+                    this.drawFloor();
+                    this.drawRequested = true;
+                }
+
+                point(col, row) {
+                    return {
+                        x: this.originX + (col - row) * TILE_WIDTH / 2,
+                        y: this.originY + (col + row) * TILE_HEIGHT / 2
+                    };
+                }
+
+                screenToCell(screenX, screenY) {
+                    const world = this.cameras.main.getWorldPoint(screenX, screenY);
+                    const dx = world.x - this.originX;
+                    const dy = world.y - this.originY;
+                    return {
+                        col: Math.floor(dx / TILE_WIDTH + dy / TILE_HEIGHT),
+                        row: Math.floor(dy / TILE_HEIGHT - dx / TILE_WIDTH)
+                    };
+                }
+
+                polygon(graphics, points, color, alpha = 1, stroke = null) {
+                    graphics.fillStyle(color, alpha);
+                    graphics.fillPoints(points, true);
+                    if (stroke !== null) {
+                        graphics.lineStyle(1, stroke, Math.min(1, alpha + 0.15));
+                        graphics.strokePoints(points, true);
+                    }
+                }
+
+                drawFloor() {
+                    if (!this.floorGraphics || !this.floorTileLayer || !this.wallBaseGraphics
+                        || !this.wallTextureLayer || !this.environmentGraphics) return;
+                    const graphics = this.floorGraphics;
+                    graphics.clear();
+                    this.floorTileLayer.removeAll(true);
+                    this.wallBaseGraphics.clear();
+                    this.wallTextureLayer.removeAll(true);
+                    for (const source of this.wallMaskSources) source.destroy();
+                    this.wallMaskSources = [];
+                    this.environmentGraphics.clear();
+                    const rows = state.rows;
+                    const columns = state.columns;
+                    graphics.fillStyle(0x1d2528, 1);
+                    graphics.fillRect(-1600, -1100, this.width + 3200, this.height + 2200);
+                    for (let row = 0; row < rows; row++) {
+                        for (let col = 0; col < columns; col++) {
+                            const center = this.point(col + 0.5, row + 0.5);
+                            const texture = `floor-${(row * 3 + col * 5) % 4}`;
+                            if (this.textures.exists(texture)) {
+                                const slab = this.add.image(center.x, center.y, texture)
+                                    .setDisplaySize(TILE_WIDTH + 1, TILE_HEIGHT + 1);
+                                this.floorTileLayer.add(slab);
+                            } else {
+                                const top = this.point(col, row);
+                                const right = this.point(col + 1, row);
+                                const bottom = this.point(col + 1, row + 1);
+                                const left = this.point(col, row + 1);
+                                this.polygon(graphics, [top, right, bottom, left],
+                                    MATERIALS.concrete[(row + col) % MATERIALS.concrete.length], 1, MATERIALS.concreteSeam);
+                            }
+                        }
+                    }
+
+                    const corners = [
+                        this.point(0, 0), this.point(columns, 0),
+                        this.point(columns, rows), this.point(0, rows)
+                    ];
+                    const environment = this.environmentGraphics;
+                    this.drawFloorMarkings(environment, rows, columns);
+                    this.drawRoomWalls(this.wallBaseGraphics, corners);
+                    this.drawWallTextures(corners);
+                    this.drawWallStructure(environment, corners, rows, columns);
+                    this.drawWindows(environment, columns, rows);
+                    this.drawGate(environment);
+                    this.drawLights(environment);
+                    this.drawAmbientProps(environment);
+                }
+
+                drawFloorMarkings(graphics, rows, columns) {
+                    for (let col = 1; col < columns - 1; col++) {
+                        if (col % 2) continue;
+                        const a = this.point(col, rows - 1.15);
+                        const b = this.point(col + 1, rows - 1.15);
+                        graphics.lineStyle(3, MATERIALS.safetyYellow, 0.55);
+                        graphics.lineBetween(a.x, a.y, b.x, b.y);
+                    }
+                    for (let row = 2; row < rows - 1; row += 4) {
+                        const a = this.point(0.65, row);
+                        const b = this.point(0.65, row + 1.8);
+                        graphics.lineStyle(2, 0xc7b46b, 0.26);
+                        graphics.lineBetween(a.x - 12, a.y, b.x - 12, b.y);
+                    }
+                    for (const [col, row] of [[3, 5], [columns - 3, 3], [columns - 4, rows - 3]]) {
+                        const point = this.point(col, row);
+                        this.polygon(graphics, [
+                            { x: point.x - 9, y: point.y },
+                            { x: point.x, y: point.y - 5 },
+                            { x: point.x + 9, y: point.y },
+                            { x: point.x, y: point.y + 5 }
+                        ], 0x343b39, 0.85, 0x858b7d);
+                        graphics.lineStyle(1, 0x9ca49a, 0.65);
+                        for (let line = -5; line <= 5; line += 3) {
+                            graphics.lineBetween(point.x + line, point.y - 2, point.x + line, point.y + 2);
+                        }
+                    }
+                    for (const [col, row, width, height] of [[4, 8, 52, 18], [columns - 5, 6, 38, 13]]) {
+                        const point = this.point(col, row);
+                        graphics.fillStyle(0x343b39, 0.13);
+                        graphics.fillEllipse(point.x, point.y + 4, width * 2, height * 2);
+                        graphics.fillStyle(0x89908a, 0.08);
+                        graphics.fillEllipse(point.x - 7, point.y + 2, width, height);
+                    }
+                }
+
+                drawRoomWalls(graphics, corners) {
+                    const northLift = 146;
+                    const sideLift = 132;
+                    const northTopLeft = { x: corners[0].x, y: corners[0].y - northLift };
+                    const northTopRight = { x: corners[1].x, y: corners[1].y - northLift };
+                    const sideTopLeft = { x: corners[0].x - 108, y: corners[0].y - sideLift };
+                    const sideTopBottom = { x: corners[3].x - 108, y: corners[3].y - sideLift };
+                    this.polygon(graphics, [corners[0], corners[1], northTopRight, northTopLeft],
+                        MATERIALS.wall);
+                    this.polygon(graphics, [corners[0], corners[3], sideTopBottom, sideTopLeft],
+                        MATERIALS.wallDark);
+                }
+
+                drawWallTextures(corners) {
+                    if (!this.textures.exists("wall")) return;
+                    const rows = state.rows;
+                    const columns = state.columns;
+                    const northLift = 146;
+                    const sideLift = 132;
+                    const northTopLeft = { x: corners[0].x, y: corners[0].y - northLift };
+                    const northTopRight = { x: corners[1].x, y: corners[1].y - northLift };
+                    const sideTopLeft = { x: corners[0].x - 108, y: corners[0].y - sideLift };
+                    const sideTopBottom = { x: corners[3].x - 108, y: corners[3].y - sideLift };
+                    const surfaces = [
+                        [corners[0], corners[1], northTopRight, northTopLeft],
+                        [corners[0], corners[3], sideTopBottom, sideTopLeft]
+                    ];
+                    for (const points of surfaces) {
+                        const bounds = {
+                            left: Math.min(...points.map(point => point.x)),
+                            top: Math.min(...points.map(point => point.y)),
+                            right: Math.max(...points.map(point => point.x)),
+                            bottom: Math.max(...points.map(point => point.y))
+                        };
+                        const maskSource = this.make.graphics({ x: 0, y: 0, add: false });
+                        maskSource.fillStyle(0xffffff, 1);
+                        maskSource.fillPoints(points, true);
+                        this.wallMaskSources.push(maskSource);
+                        const mask = maskSource.createGeometryMask();
+                        const texture = this.add.tileSprite(
+                            bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, "wall"
+                        ).setOrigin(0, 0).setAlpha(0.82).setTileScale(0.85).setMask(mask);
+                        this.wallTextureLayer.add(texture);
+                    }
+                }
+
+                drawWallStructure(graphics, corners, rows, columns) {
+                    const northLift = 146;
+                    const sideLift = 132;
+                    const northTopLeft = { x: corners[0].x, y: corners[0].y - northLift };
+                    const northTopRight = { x: corners[1].x, y: corners[1].y - northLift };
+                    const sideTopLeft = { x: corners[0].x - 108, y: corners[0].y - sideLift };
+                    const sideTopBottom = { x: corners[3].x - 108, y: corners[3].y - sideLift };
+                    this.polygon(graphics, [
+                        northTopLeft, northTopRight,
+                        { x: northTopRight.x, y: northTopRight.y + 8 },
+                        { x: northTopLeft.x, y: northTopLeft.y + 8 }
+                    ], 0x697477, 1, 0x9ba5a2);
+                    this.polygon(graphics, [
+                        sideTopLeft, sideTopBottom,
+                        { x: sideTopBottom.x - 5, y: sideTopBottom.y + 4 },
+                        { x: sideTopLeft.x - 5, y: sideTopLeft.y + 4 }
+                    ], 0x505c5f, 1, 0x77817e);
+
+                    for (let col = 0; col <= columns; col++) {
+                        const point = this.point(col, 0);
+                        graphics.lineStyle(col % 3 === 0 ? 3 : 1, col % 3 === 0 ? 0x596568 : 0x465155, 0.8);
+                        graphics.lineBetween(point.x, point.y - 8, point.x, point.y - northLift + 8);
+                        if (col % 3 === 0) {
+                            graphics.fillStyle(0xa2aaa6, 0.8);
+                            graphics.fillCircle(point.x, point.y - 24, 1.5);
+                            graphics.fillCircle(point.x, point.y - northLift + 23, 1.5);
+                        }
+                    }
+                    for (let row = 0; row <= rows; row++) {
+                        const point = this.point(0, row);
+                        const topX = point.x - 108;
+                        graphics.lineStyle(row % 3 === 0 ? 3 : 1, row % 3 === 0 ? 0x465256 : 0x3a4548, 0.85);
+                        graphics.lineBetween(point.x - 3, point.y, topX - 3, point.y - sideLift);
+                    }
+                    graphics.lineStyle(4, 0x1e272a, 0.8);
+                    graphics.lineBetween(corners[0].x, corners[0].y - 18, corners[1].x, corners[1].y - 18);
+                    graphics.lineStyle(2, 0x9da6a0, 0.35);
+                    graphics.lineBetween(corners[0].x, corners[0].y - 23, corners[1].x, corners[1].y - 23);
+
+                    const ventX = corners[1].x - 56;
+                    const ventY = corners[1].y - 88;
+                    graphics.fillStyle(0x20292c, 1);
+                    graphics.fillRect(ventX - 19, ventY - 13, 38, 26);
+                    graphics.lineStyle(2, 0x819091, 0.85);
+                    graphics.strokeRect(ventX - 19, ventY - 13, 38, 26);
+                    for (let line = -8; line <= 8; line += 4) {
+                        graphics.lineBetween(ventX - 14, ventY + line, ventX + 14, ventY + line);
+                    }
+                }
+
+                drawAmbientProps(graphics) {
+                    const sign = this.point(2.4, 0);
+                    graphics.fillStyle(0x252e31, 1);
+                    graphics.fillRoundedRect(sign.x + 4, sign.y - 127, 48, 20, 3);
+                    graphics.lineStyle(1, MATERIALS.safety, 1);
+                    graphics.strokeRoundedRect(sign.x + 4, sign.y - 127, 48, 20, 3);
+                    graphics.fillStyle(0xd67a3d, 0.9);
+                    graphics.fillRect(sign.x + 10, sign.y - 120, 11, 3);
+                    graphics.fillStyle(0x9ca9a2, 0.7);
+                    graphics.fillRect(sign.x + 26, sign.y - 120, 19, 3);
+                }
+
+                drawWindows(graphics, columns, rows) {
+                    for (let col = 1; col < columns - 1; col += 3) {
+                        const a = this.point(col + 0.18, 0);
+                        const b = this.point(col + 1.55, 0);
+                        const topA = { x: a.x, y: a.y - 111 };
+                        const topB = { x: b.x, y: b.y - 111 };
+                        this.polygon(graphics, [
+                            { x: a.x, y: a.y - 28 }, { x: b.x, y: b.y - 28 }, topB, topA
+                        ], 0x20292d, 1, 0x899594);
+                        this.polygon(graphics, [
+                            { x: a.x + 5, y: a.y - 34 }, { x: b.x - 5, y: b.y - 34 },
+                            { x: topB.x - 5, y: topB.y + 5 }, { x: topA.x + 5, y: topA.y + 5 }
+                        ], MATERIALS.glass, 0.93, 0x26383c);
+                        graphics.fillStyle(0xb6c4bd, 0.18);
+                        graphics.fillTriangle(a.x + 9, a.y - 38, a.x + 20, a.y - 38, a.x + 9, a.y - 93);
+                        graphics.lineStyle(3, 0x9ca8a3, 0.9);
+                        graphics.lineBetween((a.x + b.x) / 2, a.y - 34, (topA.x + topB.x) / 2, topA.y + 5);
+                        graphics.lineStyle(2, 0x778582, 0.9);
+                        graphics.lineBetween(a.x + 3, a.y - 64, b.x - 3, b.y - 64);
+                        graphics.fillStyle(MATERIALS.safetyYellow, 0.55);
+                        graphics.fillRect(a.x + 4, a.y - 25, b.x - a.x - 8, 2);
+                    }
+                    for (let row = 1; row < rows - 1; row += 4) {
+                        const a = this.point(0, row + 0.2);
+                        const b = this.point(0, row + 1.4);
+                        this.polygon(graphics, [
+                            { x: a.x - 44, y: a.y - 17 }, { x: b.x - 44, y: b.y - 17 },
+                            { x: b.x - 44, y: b.y - 104 }, { x: a.x - 44, y: a.y - 104 }
+                        ], MATERIALS.glass, 0.76, 0x899594);
+                        graphics.lineStyle(3, 0xa9b4ae, 0.85);
+                        graphics.lineBetween(a.x - 44, a.y - 61, b.x - 44, b.y - 61);
+                        graphics.lineStyle(2, 0xa9b4ae, 0.85);
+                        graphics.lineBetween(a.x - 44, a.y - 17, a.x - 44, a.y - 104);
+                    }
+                }
+
+                drawGate(graphics) {
+                    const a = this.point(0, 5);
+                    const b = this.point(0, 8);
+                    const offset = 48;
+                    this.polygon(graphics, [
+                        { x: a.x - offset, y: a.y - 4 }, { x: b.x - offset, y: b.y - 4 },
+                        { x: b.x - offset, y: b.y - 112 }, { x: a.x - offset, y: a.y - 112 }
+                    ], 0x1c2528, 1, MATERIALS.safety);
+                    for (let y = -104; y < -12; y += 9) {
+                        graphics.lineStyle(3, 0x59676a, 0.95);
+                        graphics.lineBetween(a.x - offset + y * 0.4, a.y + y, b.x - offset + y * 0.4, b.y + y);
+                    }
+                    graphics.lineStyle(4, 0x9ba5a0, 0.9);
+                    graphics.lineBetween(a.x - offset, a.y - 112, a.x - offset, a.y - 2);
+                    graphics.lineBetween(b.x - offset, b.y - 112, b.x - offset, b.y - 2);
+                    graphics.lineStyle(3, MATERIALS.safetyYellow, 0.9);
+                    graphics.lineBetween(a.x - offset + 8, a.y - 10, b.x - offset - 8, b.y - 10);
+                    graphics.fillStyle(MATERIALS.lamp, 0.85);
+                    graphics.fillCircle(a.x - offset + 5, a.y - 12, 3);
+                }
+
+                drawLights(graphics) {
+                    const positions = [[3, 2], [8, 2], [13, 2], [5, 7], [11, 8], [16, 11]];
+                    for (const [col, row] of positions) {
+                        if (col >= state.columns || row >= state.rows) continue;
+                        const point = this.point(col, row);
+                        graphics.fillStyle(MATERIALS.lamp, 0.055);
+                        graphics.fillEllipse(point.x, point.y + 9, 156, 80);
+                        graphics.lineStyle(1, 0x829092, 0.62);
+                        graphics.lineBetween(point.x, point.y - 143, point.x, point.y - 108);
+                        graphics.fillStyle(0x2a3335, 1);
+                        graphics.fillRoundedRect(point.x - 31, point.y - 111, 62, 8, 3);
+                        graphics.fillStyle(MATERIALS.lamp, 0.83);
+                        graphics.fillRoundedRect(point.x - 25, point.y - 109, 50, 3, 1);
+                        graphics.fillStyle(0xffe8c2, 0.88);
+                        graphics.fillCircle(point.x, point.y - 106, 2);
+                    }
+                }
+
+                artSize(type) {
+                    const asset = SPRITE_ASSETS[type];
+                    if (!asset) return [150, 145, 0.82];
+                    if (!this.textures.exists(type)) return [asset.width, asset.height, asset.baseline];
+                    const source = this.textures.get(type).getSourceImage();
+                    const sourceWidth = source.naturalWidth || source.width;
+                    const sourceHeight = source.naturalHeight || source.height;
+                    const scale = Math.min(asset.width / sourceWidth, asset.height / sourceHeight);
+                    return [sourceWidth * scale, sourceHeight * scale, asset.baseline];
+                }
+
+                syncFacilitySprites() {
+                    const activeIds = new Set();
+                    for (const facility of state.facilities) {
+                        activeIds.add(facility.id);
+                        const hasArt = this.textures.exists(facility.type);
+                        const texture = hasArt ? facility.type : "__WHITE";
+                        const asset = SPRITE_ASSETS[facility.type];
+                        let sprite = this.facilitySprites.get(facility.id);
+                        if (!sprite) {
+                            sprite = this.add.image(0, 0, texture)
+                                .setOrigin(0.5, hasArt ? asset.baseline : 0.9);
+                            this.facilitySprites.set(facility.id, sprite);
+                        }
+                        if (sprite.texture.key !== texture) sprite.setTexture(texture);
+                        const dimensions = facilityDimensions(facility);
+                        const center = this.point(
+                            facility.col + dimensions.width / 2,
+                            facility.row + dimensions.height / 2
+                        );
+                        const [artWidth, artHeight, baseline] = this.artSize(facility.type);
+                        sprite.setOrigin(0.5, baseline);
+                        sprite.setPosition(center.x, center.y);
+                        sprite.setDisplaySize(hasArt ? artWidth : 38, hasArt ? artHeight : 38);
+                        sprite.setAngle(((facility.rotation || 0) % 4) * 90);
+                        sprite.setTint(hasArt ? 0xffffff : 0x87938d);
+                        sprite.setDepth(10 + (
+                            facility.row + facility.col + dimensions.width + dimensions.height
+                        ) * 0.1);
+                        sprite.setAlpha(moveFacilityId === facility.id ? 0 : hasArt ? 1 : 0.55);
+                    }
+                    for (const [id, sprite] of this.facilitySprites) {
+                        if (activeIds.has(id)) continue;
+                        sprite.destroy();
+                        this.facilitySprites.delete(id);
+                    }
+                }
+
+                syncStoragePalletSprites() {
+                    const activeIds = new Set();
+                    const hasArt = this.textures.exists("palletLoad");
+                    for (const facility of state.facilities) {
+                        if (facility.type !== "storage") continue;
+                        activeIds.add(facility.id);
+                        let sprite = this.storagePalletSprites.get(facility.id);
+                        if (!sprite) {
+                            sprite = this.add.image(0, 0, hasArt ? "palletLoad" : "__WHITE")
+                                .setOrigin(0.5, hasArt ? SPRITE_ASSETS.palletLoad.baseline : 0.9);
+                            this.storagePalletSprites.set(facility.id, sprite);
+                        }
+                        const texture = hasArt ? "palletLoad" : "__WHITE";
+                        if (sprite.texture.key !== texture) sprite.setTexture(texture);
+                        const dimensions = facilityDimensions(facility);
+                        const center = this.point(
+                            facility.col + dimensions.width / 2,
+                            facility.row + dimensions.height / 2
+                        );
+                        const [width, height] = hasArt ? this.artSize("palletLoad") : [24, 24];
+                        const [, rackHeight] = this.artSize("storage");
+                        sprite.setPosition(center.x, center.y - rackHeight * 0.24);
+                        sprite.setDisplaySize(width, height);
+                        sprite.setAngle(((facility.rotation || 0) % 4) * 90);
+                        sprite.setTint(hasArt ? 0xffffff : 0xa2aaa0);
+                        sprite.setAlpha(hasArt ? 1 : 0.5);
+                        sprite.setDepth(10 + (
+                            facility.row + facility.col + dimensions.width + dimensions.height
+                        ) * 0.1 + 0.01);
+                    }
+                    for (const [id, sprite] of this.storagePalletSprites) {
+                        if (activeIds.has(id)) continue;
+                        sprite.destroy();
+                        this.storagePalletSprites.delete(id);
+                    }
+                }
+
+                syncWorkerSprites() {
+                    const machines = getProductionEquipment();
+                    this.workerPositions = [];
+                    const activeWorkers = new Set();
+                    if (state.employees && machines.length) {
+                        for (let i = 0; i < state.employees; i++) {
+                            const phase = this.elapsed / 5200 + i * 1.6;
+                            const col = machines[0].col + 2 + ((phase % 6 + 6) % 6);
+                            const row = machines[0].row + 1 + Math.sin(phase * 0.55) * 2.2;
+                            const point = this.point(col, row);
+                            this.workerPositions.push({ x: point.x, y: point.y, index: i });
+                            activeWorkers.add(i);
+                            const hasArt = this.textures.exists("worker");
+                            let sprite = this.workerSprites.get(i);
+                            if (!sprite) {
+                                sprite = this.add.image(0, 0, hasArt ? "worker" : "__WHITE")
+                                    .setOrigin(0.5, hasArt ? SPRITE_ASSETS.worker.baseline : 0.9);
+                                this.workerSprites.set(i, sprite);
+                            }
+                            if (sprite.texture.key !== (hasArt ? "worker" : "__WHITE")) {
+                                sprite.setTexture(hasArt ? "worker" : "__WHITE");
+                            }
+                            sprite.setPosition(point.x, point.y + 4 + Math.sin(phase * 3) * 1.2);
+                            sprite.setDisplaySize(hasArt ? 32 : 14, hasArt ? 50 : 22);
+                            sprite.setAngle(Math.sin(phase * 3) * 2);
+                            sprite.setDepth(10 + (row + col) * 0.1 + 0.03);
+                            sprite.setTint(hasArt ? 0xffffff : 0xa2aaa0);
+                            sprite.setAlpha(hasArt ? 1 : 0.55);
+                            sprite.setVisible(true);
+                        }
+                    }
+                    for (const [index, sprite] of this.workerSprites) {
+                        if (activeWorkers.has(index)) continue;
+                        sprite.destroy();
+                        this.workerSprites.delete(index);
+                    }
+                }
+
+                syncForkliftSprite() {
+                    const phase = (this.elapsed / 13000) % 1;
+                    const col = 2 + phase * Math.max(2, state.columns - 5);
+                    const row = Math.min(state.rows - 2, 3 + Math.sin(this.elapsed / 5000) * 1.3);
+                    const point = this.point(col + 0.675, row + 0.45);
+                    const hasArt = this.textures.exists("forklift");
+                    if (this.forkliftSprite.texture.key !== (hasArt ? "forklift" : "__WHITE")) {
+                        this.forkliftSprite.setTexture(hasArt ? "forklift" : "__WHITE");
+                    }
+                    this.forkliftSprite.setPosition(point.x, point.y);
+                    this.forkliftSprite.setAngle(Math.sin(this.elapsed / 1800) * 1.2);
+                    this.forkliftSprite.setDepth(10 + (row + col + 1.125) * 0.1 + 0.04);
+                    this.forkliftSprite.setTint(hasArt ? 0xffffff : 0xa2aaa0);
+                    this.forkliftSprite.setAlpha(hasArt ? 1 : 0.5);
+                    this.forkliftSprite.setDisplaySize(
+                        hasArt ? SPRITE_ASSETS.forklift.width : 34,
+                        hasArt ? SPRITE_ASSETS.forklift.height : 24
+                    );
+                    this.forkliftSprite.setVisible(true);
+                }
+
+                drawFacilityLevelMarkers(graphics) {
+                    for (const facility of state.facilities) {
+                        if (!this.textures.exists(facility.type)) continue;
+                        const level = facility.level || 1;
+                        if (level <= 1) continue;
+                        const dimensions = facilityDimensions(facility);
+                        const center = this.point(
+                            facility.col + dimensions.width / 2,
+                            facility.row + dimensions.height / 2
+                        );
+                        const [width, height, baseline] = this.artSize(facility.type);
+                        const x = center.x + width * 0.3;
+                        const y = center.y - height * baseline + 8;
+                        graphics.fillStyle(0x182124, 0.92);
+                        graphics.fillRoundedRect(x - 9, y - 6, 18, 12, 3);
+                        graphics.lineStyle(1, 0xe7a454, 0.85);
+                        graphics.strokeRoundedRect(x - 9, y - 6, 18, 12, 3);
+                        for (let pip = 0; pip < level; pip++) {
+                            graphics.fillStyle(pip < 3 ? 0x9ccc9f : 0xe6a24f, 0.96);
+                            graphics.fillCircle(x - 5 + pip * 2.5, y, 1.25);
+                        }
+                    }
+                }
+
+                drawOperatingAnimations(graphics) {
+                    for (const facility of state.facilities) {
+                        if (!isProductionEquipment(facility.type) || !this.textures.exists(facility.type)) continue;
+                        const dimensions = facilityDimensions(facility);
+                        const center = this.point(
+                            facility.col + dimensions.width / 2,
+                            facility.row + dimensions.height / 2
+                        );
+                        const [artWidth, artHeight, baseline] = this.artSize(facility.type);
+                        const statusX = center.x + artWidth * 0.16;
+                        const statusY = center.y - artHeight * baseline + 8;
+                        const pulse = 0.55 + (Math.sin(this.elapsed / 110) + 1) * 0.2;
+                        graphics.fillStyle(0x5de3a1, pulse * 0.24);
+                        graphics.fillCircle(statusX, statusY, 8);
+                        graphics.fillStyle(0x8bf2b7, pulse);
+                        graphics.fillCircle(statusX, statusY, 3);
+                    }
+                }
+
+                syncConveyorCargoSprites() {
+                    const activeIds = new Set();
+                    const hasArt = this.textures.exists("crate");
+                    for (const facility of state.facilities) {
+                        if (facility.type !== "conveyor") continue;
+                        activeIds.add(facility.id);
+                        let sprite = this.conveyorCargoSprites.get(facility.id);
+                        if (!sprite) {
+                            sprite = this.add.image(0, 0, hasArt ? "crate" : "__WHITE")
+                                .setOrigin(0.5, hasArt ? SPRITE_ASSETS.crate.baseline : 0.9);
+                            this.conveyorCargoSprites.set(facility.id, sprite);
+                        }
+                        const texture = hasArt ? "crate" : "__WHITE";
+                        if (sprite.texture.key !== texture) sprite.setTexture(texture);
+                        const dimensions = facilityDimensions(facility);
+                        const alongColumn = (facility.rotation || 0) % 2 === 0;
+                        const start = alongColumn
+                            ? this.point(facility.col + 0.25, facility.row + dimensions.height / 2)
+                            : this.point(facility.col + dimensions.width / 2, facility.row + 0.25);
+                        const end = alongColumn
+                            ? this.point(facility.col + dimensions.width - 0.25, facility.row + dimensions.height / 2)
+                            : this.point(facility.col + dimensions.width / 2, facility.row + dimensions.height - 0.25);
+                        const travel = (this.elapsed / 1850) % 1;
+                        sprite.setPosition(
+                            Phaser.Math.Linear(start.x, end.x, travel),
+                            Phaser.Math.Linear(start.y, end.y, travel) - 12
+                        );
+                        const [width, height] = hasArt ? this.artSize("crate") : [12, 12];
+                        sprite.setDisplaySize(width, height);
+                        sprite.setTint(hasArt ? 0xffffff : 0xd1b47f);
+                        sprite.setAlpha(hasArt ? 1 : 0.6);
+                        sprite.setDepth(10 + (
+                            facility.row + facility.col + dimensions.width + dimensions.height
+                        ) * 0.1 + 0.02);
+                    }
+                    for (const [id, sprite] of this.conveyorCargoSprites) {
+                        if (activeIds.has(id)) continue;
+                        sprite.destroy();
+                        this.conveyorCargoSprites.delete(id);
+                    }
+                }
+
+                drawEntities() {
+                    const graphics = this.entityGraphics;
+                    graphics.clear();
+                    this.syncFacilitySprites();
+                    this.syncStoragePalletSprites();
+                    this.syncConveyorCargoSprites();
+                    this.syncWorkerSprites();
+                    this.syncForkliftSprite();
+                    this.drawFacilityLevelMarkers(graphics);
+                    this.drawOperatingAnimations(graphics);
+                    this.drawEffects(graphics);
+
+                    if (placementType || moveFacilityId) this.drawPreview();
+                    else this.previewSprite.setVisible(false);
+                }
+
+                drawPreview() {
+                    if (!this.hoverCell) {
+                        this.previewSprite.setVisible(false);
+                        return;
+                    }
+                    const row = this.hoverCell.row;
+                    const col = this.hoverCell.col;
+                    let type = placementType;
+                    let movedFacility = null;
+                    if (moveFacilityId) {
+                        movedFacility = getFacility(moveFacilityId);
+                        type = movedFacility && movedFacility.type;
+                    }
+                    if (!type) {
+                        this.previewSprite.setVisible(false);
+                        return;
+                    }
+                    const valid = hasRoom(type, row, col, movedFacility ? movedFacility.id : null);
+                    const color = valid ? 0x9bdd89 : 0xe37461;
+                    const dimensions = movedFacility ? facilityDimensions(movedFacility) : BUILDINGS[type];
+                    const center = this.point(col + dimensions.width / 2, row + dimensions.height / 2);
+                    const [width, height, baseline] = this.artSize(type);
+                    const hasArt = this.textures.exists(type);
+                    const previewTexture = hasArt ? type : "__WHITE";
+                    if (this.previewSprite.texture.key !== previewTexture) this.previewSprite.setTexture(previewTexture);
+                    if (hasArt) {
+                        this.previewSprite.setOrigin(0.5, baseline);
+                        this.previewSprite.setPosition(center.x, center.y);
+                        this.previewSprite.setDisplaySize(width, height);
+                        this.previewSprite.setAngle((movedFacility ? movedFacility.rotation : 0) * 90);
+                        this.previewSprite.setTint(valid ? 0xc4e4cb : 0xe6a69a);
+                        this.previewSprite.setAlpha(0.48);
+                        this.previewSprite.setVisible(true);
+                    } else {
+                        this.previewSprite.setOrigin(0.5, 0.9);
+                        this.previewSprite.setPosition(center.x, center.y);
+                        this.previewSprite.setDisplaySize(38, 38);
+                        this.previewSprite.setAngle(0);
+                        this.previewSprite.setTint(valid ? 0x9bdd89 : 0xe37461);
+                        this.previewSprite.setAlpha(0.48);
+                        this.previewSprite.setVisible(true);
+                    }
+                    const corners = [
+                        this.point(col, row), this.point(col + dimensions.width, row),
+                        this.point(col + dimensions.width, row + dimensions.height),
+                        this.point(col, row + dimensions.height)
+                    ];
+                    graphicsOutline(this.entityGraphics, corners, color);
+                }
+
+                updateHover() {
+                    if (!this.input.activePointer) return;
+                    this.hoverCell = this.screenToCell(this.input.activePointer.x, this.input.activePointer.y);
+                    this.drawRequested = true;
+                }
+
+                onPointerDown(pointer) {
+                    this.pointerDrag = {
+                        x: pointer.x,
+                        y: pointer.y,
+                        scrollX: this.cameraTargetScrollX,
+                        scrollY: this.cameraTargetScrollY,
+                        moved: false,
+                        button: pointer.button
+                    };
+                }
+
+                onPointerMove(pointer) {
+                    this.hoverCell = this.screenToCell(pointer.x, pointer.y);
+                    if (this.pointerDrag && pointer.isDown && !placementType && !moveFacilityId) {
+                        const dx = pointer.x - this.pointerDrag.x;
+                        const dy = pointer.y - this.pointerDrag.y;
+                        if (Math.abs(dx) + Math.abs(dy) > 4) this.pointerDrag.moved = true;
+                        if (this.pointerDrag.moved) {
+                            this.cameraTargetScrollX = this.pointerDrag.scrollX - dx / this.cameras.main.zoom;
+                            this.cameraTargetScrollY = this.pointerDrag.scrollY - dy / this.cameras.main.zoom;
+                        }
+                    }
+                    this.drawRequested = true;
+                }
+
+                onPointerUp(pointer) {
+                    if (!this.pointerDrag) return;
+                    const dragged = this.pointerDrag.moved;
+                    this.pointerDrag = null;
+                    if (dragged) return;
+                    const cell = this.screenToCell(pointer.x, pointer.y);
+                    const facility = state.facilities.find(item => {
+                        const dimensions = facilityDimensions(item);
+                        return cell.col >= item.col && cell.col < item.col + dimensions.width &&
+                            cell.row >= item.row && cell.row < item.row + dimensions.height;
+                    });
+                    if (placementType) {
+                        if (placeBuilding(placementType, cell.row, cell.col)) {
+                            this.drawFloor();
+                            renderBuildTools();
+                            this.requestDraw();
+                        }
+                        return;
+                    }
+                    if (moveFacilityId) {
+                        const moving = getFacility(moveFacilityId);
+                        if (moving && moveBuilding(moving, cell.row, cell.col)) {
+                            this.requestDraw();
+                        }
+                        return;
+                    }
+                    const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+                    const worker = (this.workerPositions || []).find(item =>
+                        Phaser.Math.Distance.Between(worldPoint.x, worldPoint.y - 3, item.x, item.y - 5) < 14
+                    );
+                    if (worker) {
+                        renderEmployeeInspector(worker.index);
+                        return;
+                    }
+                    if (facility) {
+                        selectedFacilityId = facility.id;
+                        renderInspector(facility);
+                        this.requestDraw();
+                    } else {
+                        closeInspector();
+                    }
+                }
+
+                onWheel(pointer, deltaY) {
+                    const camera = this.cameras.main;
+                    const nextZoom = Phaser.Math.Clamp(this.cameraTargetZoom - deltaY * 0.001, 0.46, 2.2);
+                    const localX = pointer.x - camera.x;
+                    const localY = pointer.y - camera.y;
+                    const worldX = camera.scrollX + localX / camera.zoom;
+                    const worldY = camera.scrollY + localY / camera.zoom;
+                    this.cameraTargetScrollX = worldX - localX / nextZoom;
+                    this.cameraTargetScrollY = worldY - localY / nextZoom;
+                    this.cameraTargetZoom = nextZoom;
+                    this.drawRequested = true;
+                }
+
+                requestDraw() { this.drawRequested = true; }
+
+                spawnEffect(kind, facility) {
+                    if (!facility) return;
+                    const dimensions = facilityDimensions(facility);
+                    const point = this.point(facility.col + dimensions.width / 2, facility.row + dimensions.height / 2);
+                    const durations = { build: 900, upgrade: 1250, shipment: 1100, production: 680 };
+                    this.visualEffects.push({
+                        kind,
+                        x: point.x,
+                        y: point.y - 20,
+                        age: 0,
+                        duration: durations[kind] || 900
+                    });
+                    this.drawRequested = true;
+                }
+
+                drawEffects(graphics) {
+                    for (const effect of this.visualEffects) {
+                        const progress = Phaser.Math.Clamp(effect.age / effect.duration, 0, 1);
+                        const fade = 1 - progress;
+                        const radius = 9 + progress * (effect.kind === "upgrade" ? 43 : 32);
+                        const color = effect.kind === "production" ? 0x8bc49b :
+                            effect.kind === "shipment" ? 0xe9a455 : 0xe58a49;
+                        graphics.lineStyle(effect.kind === "upgrade" ? 3 : 2, color, fade * 0.85);
+                        const ring = [];
+                        for (let i = 0; i < 13; i++) {
+                            const angle = (i / 12) * Math.PI * 2;
+                            ring.push({
+                                x: effect.x + Math.cos(angle) * radius,
+                                y: effect.y + Math.sin(angle) * radius * 0.48
+                            });
+                        }
+                        graphics.strokePoints(ring, false);
+                        graphics.fillStyle(color, fade * 0.12);
+                        graphics.fillCircle(effect.x, effect.y - progress * 24, 10 + progress * 12);
+                        if (effect.kind === "upgrade" || effect.kind === "build") {
+                            for (let spark = 0; spark < 7; spark++) {
+                                const angle = (spark / 7) * Math.PI * 2 + progress * 0.8;
+                                const startX = effect.x + Math.cos(angle) * (radius * 0.55);
+                                const startY = effect.y + Math.sin(angle) * (radius * 0.28);
+                                const endX = effect.x + Math.cos(angle) * (radius + 8);
+                                const endY = effect.y + Math.sin(angle) * (radius * 0.55) - progress * 12;
+                                graphics.lineStyle(spark % 2 ? 1 : 2, color, fade);
+                                graphics.lineBetween(startX, startY, endX, endY);
+                            }
+                        } else if (effect.kind === "shipment") {
+                            for (let chevron = 0; chevron < 2; chevron++) {
+                                const rise = progress * 28 + chevron * 10;
+                                graphics.lineStyle(2, color, fade * (1 - chevron * 0.25));
+                                graphics.lineBetween(effect.x - 7, effect.y - rise + 4, effect.x, effect.y - rise - 3);
+                                graphics.lineBetween(effect.x, effect.y - rise - 3, effect.x + 7, effect.y - rise + 4);
+                            }
+                        }
+                    }
+                }
+
+                update(time, delta) {
+                    this.elapsed += delta;
+                    const camera = this.cameras.main;
+                    const follow = 1 - Math.exp(-delta * 0.012);
+                    camera.scrollX = Phaser.Math.Linear(camera.scrollX, this.cameraTargetScrollX, follow);
+                    camera.scrollY = Phaser.Math.Linear(camera.scrollY, this.cameraTargetScrollY, follow);
+                    camera.setZoom(Phaser.Math.Linear(camera.zoom, this.cameraTargetZoom, follow));
+                    this.visualEffects = this.visualEffects.filter(effect => {
+                        effect.age += delta;
+                        return effect.age < effect.duration;
+                    });
+                    updateSimulation(delta);
+                    if (this.drawRequested || this.visualEffects.length || this.elapsed % 60 < delta) {
+                        this.drawEntities();
+                        this.drawRequested = false;
+                    } else if (state.employees || getFacilities("conveyor").length || getProductionEquipment().length) {
+                        this.drawEntities();
+                    }
+                }
+            }
+
+            function graphicsOutline(graphics, points, color) {
+                graphics.lineStyle(2, color, 0.9);
+                graphics.strokePoints(points, true);
+            }
+
+            function startGame() {
+                if (!window.Phaser) {
+                    showBootError("Не удалось загрузить Phaser 3. Проверь подключение к интернету и обнови страницу.");
+                    return;
+                }
+                loadGame();
+                bindInterface();
+                updateHud();
+                const game = new Phaser.Game({
+                    type: Phaser.AUTO,
+                    parent: "world",
+                    backgroundColor: "#1d2528",
+                    resolution: Math.min(2, window.devicePixelRatio || 1),
+                    scale: {
+                        mode: Phaser.Scale.RESIZE,
+                        width: window.innerWidth,
+                        height: window.innerHeight
+                    },
+                    render: {
+                        antialias: true,
+                        pixelArt: false,
+                        roundPixels: false
+                    },
+                    input: {
+                        activePointers: 2,
+                        mouse: { preventDefaultWheel: true }
+                    },
+                    scene: [FactoryScene]
+                });
+                window.setInterval(() => {
+                    if (!state.paused) saveGame();
+                    if (Date.now() - lastUiUpdate > 1500) {
+                        updateHud();
+                        lastUiUpdate = Date.now();
+                    }
+                }, 10000);
+                window.addEventListener("beforeunload", saveGame);
+                return game;
+            }
+
+            startGame();
+        })();
+    </script>
+</body>
+</html>
