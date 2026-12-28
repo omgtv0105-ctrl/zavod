@@ -2461,9 +2461,19 @@
                         renderEmployeeInspector(worker.index);
                         return;
                     }
-                    if (facility) {
-                        selectedFacilityId = facility.id;
-                        renderInspector(facility);
+                    let visualFacility = null;
+                    for (const [id, sprite] of this.facilitySprites) {
+                        if (!sprite.visible) continue;
+                        const bounds = sprite.getBounds();
+                        if (bounds.contains(worldPoint.x, worldPoint.y)) {
+                            visualFacility = getFacility(id);
+                            if (visualFacility) break;
+                        }
+                    }
+                    const inspectedFacility = visualFacility || facility;
+                    if (inspectedFacility) {
+                        selectedFacilityId = inspectedFacility.id;
+                        renderInspector(inspectedFacility);
                         this.requestDraw();
                     } else {
                         closeInspector();
